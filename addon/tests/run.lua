@@ -428,7 +428,7 @@ tests["alts command lists a BoE for another character"] = function()
     QM.Wishlist:Add(QM.me, 105)
     relog(QM, { name = "Tank" }, function() wow.bags[0] = { [1] = { itemID = 105 } } end)
     slash("alts")
-    has(printed(), "→ Huntress (Back, planned) by mail")
+    has(printed(), "for Huntress (Back, planned) by mail")
     slash("list huntress")
     has(printed(), "on Tank")
 end
@@ -552,8 +552,7 @@ end
 -- Type into the search box and let the debounce and journal finish.
 -- The item a slot of the character page shows (by its icon), or nil.
 local function slotItem(slotID)
-    local t = slotButton(slotID).icon.texture
-    return type(t) == "number" and t > 1000 and t - 1000 or nil
+    return slotButton(slotID).itemID
 end
 
 local function typeSearch(text)
@@ -591,7 +590,7 @@ tests["window: slots show pick, status, backups and progress"] = function()
     assert(slotButton(15).owned.shown, "in bags counts as owned")
     assert(slotItem(11) == 103 and not slotButton(11).owned.shown, "needed")
     local legs = slotButton(7)
-    assert(slotItem(7) == nil and legs.icon.desaturated and legs.icon.texture:find("LegsSlot"))
+    assert(slotItem(7) == nil and legs.iconTexture:find("LegsSlot"))
     wow.runScript(slotButton(11), "OnEnter")
     has(table.concat(wow.tip.lines, "\n"), "needed")
     assert(win().progress.text == "2 of 3 planned items owned · 67%", win().progress.text)
@@ -729,7 +728,7 @@ tests["window: alts view lists BoE gear and redraws when bags change"] = functio
     assert(not row(1).shown)
     wow.bags[0] = { [1] = { itemID = 105 } }
     wow.fire("BAG_UPDATE_DELAYED")
-    assert(row(1).shown and row(1).sub.text:find("→ Huntress, Back (planned) by mail", 1, true))
+    assert(row(1).shown and row(1).sub.text:find("for Huntress, Back (planned) by mail", 1, true))
     wow.click(wow.named.QuartermasterFrameTab1)
     assert(win().heading.text == "Head")
 end
@@ -912,9 +911,9 @@ tests["window: plan menu makes a plan from equipped gear and renames it"] = func
     assert(win().plan.text == "Main")
     wow.click(win().plan)
     wow.click(choiceRow("New plan from equipped gear"))
-    assert(win().plan.text == "Current gear")
-    assert(slotItem(1) == 102)
     local box = wow.named.QuartermasterPlanName
+    assert(box.text == "Current gear" and win().plan.text == "", "the box, not the button text underneath")
+    assert(slotItem(1) == 102)
     assert(box.shown and box:HasFocus(), "asks for a name")
     box:SetText("Today")
     wow.runScript(box, "OnEnterPressed")
@@ -1140,7 +1139,7 @@ tests["window: hit line, menu and tooltip in the Stats tab"] = function()
     wow.click(wow.named.QuartermasterFrameTab2)
     local hit = wow.named.QuartermasterHit
     assert(hit.shown)
-    has(hit.text.text, "Ranged hit 5.0% → 7.0% planned")
+    has(hit.text.text, "Ranged hit 5.0% now, 7.0% planned")
     wow.click(hit)
     wow.click(choiceRow("Raid bosses: 8% (WoW Forever guides)"))
     assert(QM.Hit:TargetFor(QM.me) == 8)
@@ -1152,7 +1151,7 @@ tests["window: hit line, menu and tooltip in the Stats tab"] = function()
     wow.click(wow.named.QuartermasterFrameTab1)
     assert(not hit.shown)
     slash("stats")
-    has(printed(), "Ranged hit 5.0% →")
+    has(printed(), "Ranged hit 5.0% now")
 end
 
 -- Character sheet stats (talents included) ---------------------------------------
@@ -1211,7 +1210,7 @@ tests["sheet: setting off shows item stats only, and hit from gear only"] = func
     assert(mode == "items" and rowByKey(rows, "ITEM_MOD_AGILITY_SHORT").now == 10)
     local s = QM.Hit:Summary(QM.me)
     assert(s.gearOnly and s.now == 2 and s.plan == 4, "no talents: 2% now, 4% with the plan")
-    has(QM.Hit:Line(QM.me), "Ranged hit from gear 2.0% →")
+    has(QM.Hit:Line(QM.me), "Ranged hit from gear 2.0% now")
     QM.Options:Set("includeTalents", true)
     assert(select(2, QM.Stats:Rows(QM.me)) == "sheet" and QM.Hit:Summary(QM.me).now == 5)
 end
@@ -1329,6 +1328,20 @@ tests["journal: waits for the search to start before reading it"] = function()
     wow.searchSize = 500
     wow.runTimers()
     assert(got and got[1].itemID == 101)
+end
+
+tests["stats: a planned copy you own keeps its random suffix stats"] = function()
+    local QM = boot(nil, function()
+        wow.equipped[1] = 101
+        -- Worn with a suffix: its link carries extra stats.
+        wow.suffix = { [101] = { ITEM_MOD_STRENGTH_SHORT = 2 } }
+    end)
+    QM.Plans:New(QM.me, "Current gear", "equipped")
+    local _, plan = QM.Stats:Totals(QM.me)
+    local now = QM.Stats:Totals(QM.me)
+    assert(now.ITEM_MOD_STRENGTH_SHORT == 2 and plan.ITEM_MOD_STRENGTH_SHORT == 2, "same copy, same stats")
+    for _, r in ipairs(QM.Stats:ItemRows(QM.me)) do assert(r.delta == 0, r.label) end
+    wow.suffix = nil
 end
 
 -- Sources: the Adventure Guide's loot tables, and what's seen in game -----------
@@ -1496,7 +1509,8 @@ tests["window: the model wears the plan, or what's worn; not for alts"] = functi
     slash("")
     local model = wow.named.QuartermasterModel
     local tried = {}
-    model.TryOn = function(_, link, hand) tried[#tried + 1] = { link, hand } end
+    local actor = { Dress = function() end, TryOn = function(_, link, hand) tried[#tried + 1] = { link, hand } end }
+    model.GetPlayerActor = function() return actor end
     model.dressed = nil
     QM.Window:Refresh()
     assert(#tried == 1 and tried[1][1]:find("item:101", 1, true), "the planned item, not alternatives")
@@ -1589,7 +1603,7 @@ tests["expertise: melee plans against the 6.5% dodge cap"] = function()
     wow.click(wow.named.QuartermasterFrameTab2)
     local line = wow.named.QuartermasterExpertise
     assert(line.shown)
-    has(line.text.text, "Expertise 2.0% → 3.0% planned")
+    has(line.text.text, "Expertise 2.0% now, 3.0% planned")
     has(line.text.text, "3.5% to go (dodge 6.5%)")
     QM.Hit:SetType(QM.me, "ranged")
     assert(QM.Hit:Expertise(QM.me) == nil and not line.shown)

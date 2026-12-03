@@ -163,7 +163,7 @@ commands.alts = function()
     local waiting = QM.Alts:Waiting(QM.me)
     if #give == 0 and #waiting == 0 then QM:Print("nothing to pass between your characters") return end
     for _, g in ipairs(give) do
-        QM:Print("%s → %s (%s, %s) by %s", QM:ItemText(g.itemID), QM:ShortName(g.to),
+        QM:Print("%s for %s (%s, %s) by %s", QM:ItemText(g.itemID), QM:ShortName(g.to),
             QM.Slots:Name(g.slotID), g.rank == 1 and "planned" or "alternative", g.route)
     end
     for _, w in ipairs(waiting) do

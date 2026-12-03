@@ -148,6 +148,8 @@ function Methods:CreateMaskTexture() return M.widget("MaskTexture", nil, self) e
 function Methods:SetID(id) self.id = id end
 function Methods:GetID() return self.id end
 function Methods:SetAlpha(a) self.alpha = a end
+function Methods:GetFrameLevel() return self.level or 1 end
+function Methods:SetFrameLevel(l) self.level = l end
 function Methods:IsMouseOver() return false end
 
 local meta = {
@@ -281,7 +283,13 @@ function M.install(G)
         TooltipDataType = { Item = 0 },
     }
     G.GetInventoryItemID = function(_, slot) return M.equipped[slot] end
-    G.GetInventoryItemLink = function(_, slot) return M.equipped[slot] and M.link(M.equipped[slot]) end
+    -- M.suffix[itemID]: the worn copy has a random suffix (extra stats in its link).
+    G.GetInventoryItemLink = function(_, slot)
+        local id = M.equipped[slot]
+        local link = id and M.link(id)
+        if link and M.suffix and M.suffix[id] then link = link:gsub("item:(%d+):", "item:%1:sfx:") end
+        return link
+    end
     G.C_Container = {
         GetContainerNumSlots = function(bag) return M.bags[bag] and 16 or 0 end,
         GetContainerItemInfo = function(bag, slot)
@@ -320,6 +328,9 @@ function M.install(G)
             local it = id and M.items[id]
             local copy = {}
             for k, v in pairs(it and it.stats or {}) do copy[k] = v end
+            if link:find(":sfx:", 1, true) and M.suffix and M.suffix[id] then
+                for k, v in pairs(M.suffix[id]) do copy[k] = (copy[k] or 0) + v end
+            end
             return copy
         end,
     }
@@ -364,6 +375,10 @@ function M.install(G)
             M.tip.itemID = id
             for _, h in ipairs(M.tooltipHooks) do h.fn(tip, { id = id }) end
         end
+        function tip:SetHyperlink(link)
+            M.tip.link = link
+            tip:SetItemByID(tonumber(link:match("item:(%d+)")))
+        end
         return tip
     end
     G.CreateFrame = function(kind, name, parent)
@@ -376,6 +391,12 @@ function M.install(G)
     end
     G.GameTooltip = newTip("GameTooltip")
     G.GetCursorPosition = function() return 0, 0 end
+    G.UnitRace = function() return "Human", "Human" end
+    -- The game's item button helpers.
+    G.SetItemButtonTexture = function(b, t) b.iconTexture = t end
+    G.SetItemButtonQuality = function(b, q) b.quality = q end
+    G.SetItemButtonDesaturated = function(b, d) b.grey = d end
+    G.SetItemButtonTextureVertexColor = function(b, r, g, bl) b.tint = { r, g, bl } end
     G.TooltipDataProcessor = {
         AddTooltipPostCall = function(kind, fn) table.insert(M.tooltipHooks, { kind = kind, fn = fn }) end,
     }

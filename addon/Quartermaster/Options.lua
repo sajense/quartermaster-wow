@@ -36,9 +36,10 @@ function O:Build()
         Settings.CreateCheckbox(category, setting, tooltip)
     end
 
-    checkbox("TALENTS", "includeTalents", "Include talents, race and buffs in stats",
-        "On: the Stats tab shows your character sheet (talents, race and buffs included), "
-        .. "and plans add the gear change on top. Off: item stats only, and hit from gear only.")
+    checkbox("TALENTS", "includeTalents", "Stats from the character page",
+        "On: the Stats tab starts from your character page (talents, race and buffs included), "
+        .. "and plans add the gear change on top. Off: only what the gear itself adds up to, "
+        .. "and hit from gear only.")
     checkbox("TOOLTIP", "tooltip", "Planned-by lines on item tooltips",
         "\"Planned by Tank: Back\" on items any of your characters has in a plan.")
     checkbox("TOOLTIP_SELF", "tooltipSelf", "Include your own character in those lines")

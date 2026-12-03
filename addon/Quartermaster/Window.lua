@@ -180,14 +180,15 @@ end
 function W:ItemTooltip(owner, itemID, hint, slotID)
     local tip = self:Tip()
     tip:SetOwner(owner, "ANCHOR_RIGHT")
-    tip:SetItemByID(itemID)
+    -- The character's own copy when it has one (random suffix stats).
+    local own = QM.Stats:LinkFor(itemID, self.key, slotID)
+    if own:find("|H", 1, true) then tip:SetHyperlink(own) else tip:SetItemByID(itemID) end
     local usable, why = QM.Usable:Check(self.key, itemID)
     if not usable then tip:AddLine(QM:ShortName(self.key) .. " can't use this: " .. why, 1, 0.25, 0.25, true) end
     for _, l in ipairs(QM.Sources:Get(itemID)) do
         tip:AddLine(l.text, 0.6, 0.8, 1, true)
     end
-    local _, _, _, link = self:ItemInfo(itemID)
-    for _, c in ipairs(QM.Compare:ForChar(self.key, link or ("item:" .. itemID))) do
+    for _, c in ipairs(QM.Compare:ForChar(self.key, own)) do
         if #c.delta > 0 then
             tip:AddLine("vs " .. QM.Slots:Name(c.slotID) .. ": " .. QM.Compare:Format(c.delta, 5), 1, 1, 1, true)
         end
@@ -254,9 +255,11 @@ function W:SlotPoint(col, row)
     return x0 + (row - 1) * (ICON + 10), SLOTS_Y - rightRows * ICON_STEP - 4
 end
 
+-- The slot buttons are the game's own item buttons with the character
+-- page's gear-slot frame (UI-Character-Info-GearSlot) and quality border,
+-- so they look like the character page's slots.
 function W:BuildSlots(f)
     f.slots = {}
-    -- The character page's frame: the action bar's border art around it.
     local panel = CreateFrame("Frame", nil, f)
     panel:SetPoint("TOPLEFT", LEFT_X - 8, SLOTS_Y + 8)
     panel:SetSize(DOLL_W + 16, #self.COLUMNS[2] * ICON_STEP + ICON + 18)
@@ -266,22 +269,23 @@ function W:BuildSlots(f)
     f.doll = panel
     for col, ids in ipairs(self.COLUMNS) do
         for row, slotID in ipairs(ids) do
-            local b = CreateFrame("Button", "QuartermasterSlot" .. slotID, f)
+            local b = CreateFrame("ItemButton", "QuartermasterSlot" .. slotID, f)
             b:SetSize(ICON, ICON)
             b:SetPoint("TOPLEFT", self:SlotPoint(col, row))
+            b:SetFrameLevel(f.doll:GetFrameLevel() + 20)    -- above the model
             b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-            b.icon, b.iconFrame = actionIcon(b, ICON)
-            b.icon:SetPoint("TOPLEFT", 0, 0)
-            -- Selected slot: the action bar's pressed frame, kept on.
+            b.slotFrame = b:CreateTexture(nil, "BACKGROUND", nil, -1)
+            b.slotFrame:SetAtlas("UI-Character-Info-GearSlot", true)
+            b.slotFrame:SetPoint("CENTER")
+            -- Selected slot: a gold glow, like a checked button.
             b.selected = b:CreateTexture(nil, "OVERLAY", nil, 2)
-            b.selected:SetAtlas("UI-HUD-ActionBar-IconFrame-Flash")
-            b.selected:SetAllPoints(b.icon)
+            b.selected:SetTexture("Interface\\Buttons\\CheckButtonHilight")
+            b.selected:SetBlendMode("ADD")
+            b.selected:SetAllPoints()
             b.selected:Hide()
-            b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
             b.owned = b:CreateTexture(nil, "OVERLAY", nil, 3)
-            b.owned:SetAtlas("common-icon-checkmark")
-            b.owned:SetSize(14, 14)
-            b.owned:SetPoint("BOTTOMRIGHT", -1, 1)
+            b.owned:SetAtlas("UI-Character-Info-Icon-Tick", true)
+            b.owned:SetPoint("BOTTOMRIGHT", 2, -2)
             b.owned:Hide()
             b.badge = b:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
             b.badge:SetPoint("TOPRIGHT", -2, -2)
@@ -299,6 +303,18 @@ function W:BuildSlots(f)
     self:BuildModel(f)
 end
 
+-- An item button's picture, quality border and tint (the game's helpers).
+local function setSlotItem(b, texture, quality, itemID, red, grey)
+    b.itemID = itemID
+    if SetItemButtonTexture then
+        SetItemButtonTexture(b, texture)
+        SetItemButtonQuality(b, quality, itemID)
+        SetItemButtonDesaturated(b, grey or false)
+        local g = red and 0.25 or 1
+        SetItemButtonTextureVertexColor(b, 1, g, g)
+    end
+end
+
 function W:SlotTooltip(btn)
     local slotID = btn.slotID
     local planned = QM.Wishlist:Get(self.key, slotID)[1]
@@ -313,27 +329,40 @@ function W:SlotTooltip(btn)
     end
 end
 
--- The character, wearing the plan (or what's worn now). Only for the
--- character you're logged in as: the game can't show another one.
+-- The character, wearing the plan (or what's worn now), in the game's own
+-- character page scene: same camera, race background and turn/zoom
+-- buttons. Only for the character you're logged in as: the game can't
+-- show another one.
 function W:BuildModel(f)
     local x1 = LEFT_X + ICON + 12
     local w = DOLL_W - 2 * ICON - 24
     local h = #self.COLUMNS[2] * ICON_STEP - 34
-    local m = CreateFrame("DressUpModel", "QuartermasterModel", f)
+    local m = CreateFrame("ModelScene", "QuartermasterModel", f, "PanningModelSceneMixinTemplate")
     m:SetPoint("TOPLEFT", x1, SLOTS_Y)
     m:SetSize(w, h)
-    m:EnableMouse(true)
-    -- Drag to turn the character.
-    m:SetScript("OnMouseDown", function(model)
-        model.turning = GetCursorPosition()
-    end)
-    m:SetScript("OnMouseUp", function(model) model.turning = nil end)
-    m:SetScript("OnUpdate", function(model)
-        if not model.turning then return end
-        local x = GetCursorPosition()
-        model:SetFacing((model:GetFacing() or 0) + (x - model.turning) * 0.02)
-        model.turning = x
-    end)
+    -- The race background, cut like the character page's.
+    local parts = {
+        { "TOPLEFT", 0.171875, 1, 0.0392, 1 }, { "TOPRIGHT", 0, 0.296875, 0.0392, 1 },
+        { "BOTTOMLEFT", 0.171875, 1, 0, 0.62 }, { "BOTTOMRIGHT", 0, 0.296875, 0, 0.62 },
+    }
+    m.bg = {}
+    for i, p in ipairs(parts) do
+        local t = m:CreateTexture(nil, "BACKGROUND")
+        t:SetPoint(p[1])
+        t:SetSize(i % 2 == 1 and w * 0.75 or w * 0.25 + 1, i <= 2 and h * 0.7 or h * 0.3 + 1)
+        t:SetTexCoord(p[2], p[3], p[4], p[5])
+        t:SetDesaturated(true)
+        m.bg[i] = t
+    end
+    m.overlay = m:CreateTexture(nil, "BORDER")
+    m.overlay:SetAtlas("UI-Character-Info-RaceBG-Overlay")
+    m.overlay:SetAllPoints()
+    -- Turn and zoom buttons, as on the character page (mouse users; the
+    -- character page hides them for the gamepad too).
+    local controls = CreateFrame("Frame", nil, m, "ModelSceneControlFrameTemplate")
+    controls:SetPoint("TOP", 0, -6)
+    if controls.SetModelScene then controls:SetModelScene(m) end
+    f.modelControls = controls
     f.model = m
     f.modelNote = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     f.modelNote:SetPoint("CENTER", m, "CENTER", 0, 0)
@@ -352,13 +381,19 @@ function W:BuildModel(f)
     f.wornView = toggle("QuartermasterViewWorn", "Worn", true, { "TOPLEFT", m, "BOTTOM", 2, -6 })
 end
 
+local function gamepad()
+    return InputUtil and InputUtil.IsGamepadUIEnabled and InputUtil.IsGamepadUIEnabled() or false
+end
+
 -- Dress the model: what's worn, then each planned item on top.
 local HANDS = { [16] = "MAINHANDSLOT", [17] = "SECONDARYHANDSLOT" }
 function W:DrawModel()
     local f = self.frame
+    local m = f.model
     local mine = self.key == QM.me
-    f.model:SetShown(mine)
+    m:SetShown(mine)
     f.modelNote:SetShown(not mine)
+    f.modelControls:SetShown(mine and not gamepad())
     f.planView:SetEnabled(mine and self.showWorn)
     f.wornView:SetEnabled(mine and not self.showWorn)
     if not mine then return end
@@ -372,13 +407,24 @@ function W:DrawModel()
     local parts = {}
     for _, w in ipairs(wear) do parts[#parts + 1] = w[1] .. ":" .. w[2] end
     local sig = table.concat(parts, ",")
-    if f.model.dressed == sig then return end
-    f.model.dressed = sig
-    f.model:SetUnit("player")
-    f.model:Dress()
+    if m.dressed == sig then return end
+    m.dressed = sig
+    if not m.ready then
+        if ModelSceneUtil and ModelSceneUtil.SetUpCharacterSheetScene then
+            ModelSceneUtil.SetUpCharacterSheetScene(m)
+        end
+        local _, race = UnitRace("player")
+        if race and DressUpTexturePath then
+            local tex = DressUpTexturePath(race)
+            for i, t in ipairs(m.bg) do t:SetTexture(tex .. i) end
+        end
+        m.ready = true
+    end
+    local actor = m.GetPlayerActor and m:GetPlayerActor()
+    if not actor then return end
+    actor:Dress()
     for _, w in ipairs(wear) do
-        local _, _, _, link = self:ItemInfo(w[2])
-        f.model:TryOn(link or ("item:" .. w[2]), HANDS[w[1]])
+        actor:TryOn(QM.Stats:LinkFor(w[2], self.key, w[1]), HANDS[w[1]])
     end
 end
 
@@ -424,7 +470,10 @@ function W:BuildHeader(f)
     end)
     rename:SetScript("OnEscapePressed", function(box) box:ClearFocus() end)
     -- Clicking away cancels the rename (Enter saves it).
-    rename:SetScript("OnEditFocusLost", function(box) box:Hide() end)
+    rename:SetScript("OnEditFocusLost", function(box)
+        box:Hide()
+        W:Refresh()
+    end)
     f.rename = rename
 
     -- Progress under the buttons, within the character page's width, so it
@@ -439,7 +488,7 @@ function W:BuildHeader(f)
     f.bar:SetStatusBarColor(0.83, 0.63, 0.09)
     f.bar:SetMinMaxValues(0, 1)
     f.bar:SetSize(DOLL_W, 6)
-    f.bar:SetPoint("TOPLEFT", LEFT_X, -74)
+    f.bar:SetPoint("TOPLEFT", LEFT_X, -76)
     f.bar.bg = f.bar:CreateTexture(nil, "BACKGROUND")
     f.bar.bg:SetAllPoints()
     f.bar.bg:SetColorTexture(0, 0, 0, 0.5)
@@ -449,6 +498,7 @@ function W:StartRename()
     local f = self.frame
     local plan = QM.Plans:Active(self.key)
     f.rename:SetText(plan.name)
+    f.plan:SetText("")            -- the box sits on the button: no text under it
     f.rename:Show()
     f.rename:SetFocus()
 end
@@ -749,11 +799,12 @@ function W:BuildStatsTab(f)
     talents:SetPoint("TOPRIGHT", -112, -28)
     talents.label = talents:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     talents.label:SetPoint("LEFT", talents, "RIGHT", 0, 1)
-    talents.label:SetText("Talents & buffs")
+    talents.label:SetText("Character page")
     talents:SetScript("OnClick", function(b) QM.Options:Set("includeTalents", b:GetChecked() and true or false) end)
     talents:SetScript("OnEnter", function(b)
-        textTooltip(b, "Include talents, race and buffs",
-            "On: your character sheet, with the plan's gear change on top. Off: item stats only. "
+        textTooltip(b, "Numbers from the character page",
+            "On: \"now\" is exactly what your character page shows (talents, race and buffs included), "
+            .. "and the plan adds the gear change on top. Off: only what the gear itself adds up to. "
             .. "Also under Options > AddOns > Quartermaster.")
     end)
     talents:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -771,8 +822,9 @@ function W:BuildStatsTab(f)
         end
         fs:SetJustifyH(justify)
         fs:SetText(text)
+        return fs
     end
-    col("Stat (item stats)", 20, "LEFT")
+    f.statSource = col("Stat", 20, "LEFT")
     col("Now", -110, "RIGHT")
     col("Plan", -56, "RIGHT")
     col("Change", -4, "RIGHT")
@@ -1094,7 +1146,7 @@ function W:AltsItems()
     for _, g in ipairs(QM.Alts:GiveAway(self.key)) do
         items[#items + 1] = {
             itemID = g.itemID,
-            sub = string.format("→ %s, %s (%s) by %s", QM:ShortName(g.to), QM.Slots:Name(g.slotID),
+            sub = string.format("for %s, %s (%s) by %s", QM:ShortName(g.to), QM.Slots:Name(g.slotID),
                 g.rank == 1 and "planned" or "alternative", g.route),
         }
     end
@@ -1116,7 +1168,7 @@ function W:DrawHeader()
     local f = self.frame
     local plan = QM.Plans:Active(self.key)
     f.who:SetText(self:CharLabel(self.key))
-    f.plan:SetText(plan.name)
+    if not f.rename:IsShown() then f.plan:SetText(plan.name) end
     local total, done, pct = QM.Wishlist:Progress(self.key)
     f.progress:SetText(total > 0 and string.format("%d of %d planned items owned · %d%%", done, total, pct)
         or "Nothing planned yet: click a slot")
@@ -1133,17 +1185,13 @@ function W:DrawSlots()
         local b = f.slots[row.slotID]
         b.selected:SetShown(row.slotID == self.slotID)
         if row.pick then
-            local _, _, icon = self:ItemInfo(row.pick)
-            b.icon:SetTexture(icon)
-            b.icon:SetDesaturated(false)
+            local _, quality, icon = self:ItemInfo(row.pick)
             local usable = QM.Usable:Check(self.key, row.pick)
-            if usable then b.icon:SetVertexColor(1, 1, 1) else b.icon:SetVertexColor(1, 0.25, 0.25) end
+            setSlotItem(b, icon, quality, row.pick, not usable, false)
             b.owned:SetShown(OWNED[row.status] == true)
             b.badge:SetText(#row.items > 1 and ("+" .. (#row.items - 1)) or "")
         else
-            b.icon:SetTexture(emptyIcon(row.slotID))
-            b.icon:SetDesaturated(true)
-            b.icon:SetVertexColor(1, 1, 1)
+            setSlotItem(b, emptyIcon(row.slotID), nil, nil, false, false)
             b.owned:Hide()
             b.badge:SetText("")
         end
@@ -1202,6 +1250,7 @@ function W:DrawStats()
     end
     local mode
     self.statList, mode = QM.Stats:Rows(self.key)
+    f.statSource:SetText(mode == "sheet" and "Stat (character page)" or "Stat (gear only)")
     f.talents:SetChecked(QM.Stats:IncludeTalents())
     for i, r in ipairs(f.statRows) do
         local s = self.statList[i + self.offset]

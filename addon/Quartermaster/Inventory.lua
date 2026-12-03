@@ -34,7 +34,8 @@ local function scan(bags)
             local info = C_Container.GetContainerItemInfo(bag, slot)
             if info and info.itemID and isGear(info.itemID) then
                 local h = held[info.itemID]
-                if not h then h = { n = 0, free = 0 } held[info.itemID] = h end
+                -- The link keeps the item's random suffix ("of the Tiger": +Str, +Agi).
+                if not h then h = { n = 0, free = 0, link = info.hyperlink } held[info.itemID] = h end
                 local count = info.stackCount or 1
                 h.n = h.n + count
                 if not info.isBound then h.free = h.free + count end

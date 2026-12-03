@@ -23,8 +23,10 @@ works with a gamepad in Forever's gamepad mode too.
 - **Left:** a character page: the 17 slots around your character like the
   game's own (Ranged included), each showing the planned item, a check
   when you own it, "+2" for alternatives, and a red tint when that
-  character can't use it. The character in the middle wears the plan
-  (or what you wear now: Plan / Worn; drag to turn it). Drop an item
+  character can't use it. The slots and the character are the game's own
+  character page pieces (gear slot frames, quality borders, the character
+  scene with its race background and turn/zoom buttons). The character
+  wears the plan, or what you wear now (Plan / Worn). Drop an item
   from your bags on a slot to plan it.
 - **Slot tab:** search (type a name, or shift-click an item into the box;
   gear the character can't use is marked and listed last), the slot's
@@ -32,7 +34,7 @@ works with a gamepad in Forever's gamepad mode too.
   against what you wear, its item set, and a note for the slot (the
   enchant, a reminder).
 - **Stats tab:** first your hit chance, now and with the plan, against a
-  target you choose ("Ranged hit 5.0% → 7.0% planned · 1.0% to go
+  target you choose ("Ranged hit 5.0% now, 7.0% planned · 1.0% to go
   (target 8.0%)"). Read from the game like the character sheet does, so
   talents, race and buffs count; the tooltip splits gear from talents and
   shows Blizzard's hit cap note. Targets follow the attack type (spells
@@ -43,9 +45,8 @@ works with a gamepad in Forever's gamepad mode too.
   plan: "now" is what the game shows, talents, race and buffs included;
   the plan adds the gear change on top using the game's own conversions
   (Agility to crit and attack power, rating to %). Stats for your hit type
-  (melee, ranged or spell) are shown. Turn "Include talents, race and
-  buffs" off (Stats tab, or Options > AddOns > Quartermaster) for item
-  stats only.
+  (melee, ranged or spell) are shown. Untick "Character page" (Stats tab,
+  or Options > AddOns > Quartermaster) for what the gear alone adds up to.
   Click a stat to focus on it: focus stats stay on top. Item sets in the
   plan and worn now.
 - **Farm tab:** every planned item you don't have yet, grouped by where it comes

@@ -155,13 +155,14 @@ local function instanceJobs()
     return jobs
 end
 
--- Read one instance's loot. Returns how many items it has.
+-- Read one instance's loot. Returns how many items it has, or nil when
+-- the game is still loading some of its loot (then it's read again).
 local function readInstance(job, walk)
     EJ_SelectTier(job.tier)
     local instanceID, instanceName = EJ_GetInstanceByIndex(job.index, job.raid)
     if not instanceID then return 0 end
     EJ_SelectInstance(instanceID)
-    local found, results = 0, {}
+    local found, results, missing = 0, {}, false
     local function add(itemID, encounterID)
         if not itemID then return end
         local boss = encounterID and nameOf(EJ_GetEncounterInfo, encounterID)
@@ -176,9 +177,17 @@ local function readInstance(job, walk)
         EJ_SelectEncounter(encounterID)
         for i = 1, EJ_GetNumLoot() or 0 do
             local info = C_EncounterJournal.GetLootInfoByIndex(i)
-            if info then add(info.itemID, info.encounterID or encounterID) end
+            if info and info.itemID then
+                add(info.itemID, info.encounterID or encounterID)
+            else
+                missing = true            -- loot data still on its way
+            end
         end
         e = e + 1
+    end
+    if missing and (job.tries or 0) < 5 then
+        job.tries = (job.tries or 0) + 1
+        return nil
     end
     Journal:Learn(results)
     walk.instances = walk.instances + 1
@@ -222,11 +231,12 @@ function Journal:Walk()
         end
         save()
         if not jobs then jobs, n = instanceJobs(), 1 end
+        local again = false
         if jobs[n] then
-            readInstance(jobs[n], walk)
-            n = n + 1
+            if readInstance(jobs[n], walk) then n = n + 1 else again = true end
         end
         restore()
+        if again then return C_Timer.After(0.5, step) end     -- give the loot data a moment
         if jobs[n] then return C_Timer.After(WALK_STEP, step) end
         walk.done = true
         QM.db.journalWalk = walk
