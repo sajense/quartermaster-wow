@@ -126,9 +126,34 @@ Quartermaster measures these on login, `COMBAT_RATING_UPDATE`,
 combat, and saves per-point rates for alts. Talents that raise a stat by
 a % are in "now" but not applied to the gear change.
 
+## What the WoW Forever guides agree on (Forever sources only)
+
+Checked across Icy Veins' Forever class pages, Method's Forever guides and
+Conquest Capped's Forever hit cap guide (beta builds, Oct-Nov 2026):
+
+- Hit caps differ by attack type: spells 4% against same-level enemies and
+  17% against raid bosses; melee and ranged 5% and 8%. Dual-wield auto
+  attacks miss far more (about 24% / 27-29%); special attacks use 8%.
+  Forever removed the hidden 1% hit suppression (Classic needed 9%).
+- Weapon damage is the top stat for hunters and physical damage dealers;
+  for Marksmanship, Aimed Shot uses damage per hit, so slow weapons can win.
+- Talents convert other stats: Careful Aim gives Marksmanship hunters
+  1 melee and 1 ranged AP per Intellect.
+- Gear shows hit and crit as percentages (0.1% steps).
+- Expertise against raid bosses: 6.5% removes dodge (enough from behind);
+  tanks in front also need 14% for parry.
+- Fixed stat weights are unreliable; guides say to compare your own gear.
+- Disagreement: Icy Veins' Marksmanship page says the pet doesn't benefit
+  from your hit, its Survival page and Blizzard's character sheet code say
+  it does (the code: pets inherit 100% of the owner's hit).
+
 ## What this means for Quartermaster
 
 Done:
+- From the guides: hit targets per attack type (4/17% spells, 5/8% melee
+  and ranged), item units (rating or %) detected from your own gear, all
+  five primary stats through the game's conversions (Careful Aim), weapon
+  DPS first for melee and ranged, an expertise line for melee plans.
 - Character sheet stats now and with the plan, talents included, with a
   setting to switch to item stats only.
 - Hit chance, now and with the plan, against a target per plan, measured

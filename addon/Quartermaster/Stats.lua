@@ -92,6 +92,25 @@ function Stats:ItemRows(key)
     return rows
 end
 
+-- Do items carry hit (crit, expertise) as rating or as a percentage? The
+-- WoW Forever guides say gear shows them as % in 0.1 steps; the client
+-- keeps ratings (GetCombatRating). Instead of assuming, compare what the
+-- worn items add up to with the game's own numbers: equal to the rating
+-- means rating, equal to the % from rating means percent. Remembered for
+-- the account once any character shows it; "rating" until then.
+-- Returns the units and whether they were confirmed.
+function Stats:Units(kind, nowItems, rating, fromRating)
+    local units = QM.db.units
+    if nowItems and nowItems > 0 then
+        if rating and math.abs(nowItems - rating) < 0.51 then
+            units[kind] = "rating"
+        elseif fromRating and math.abs(nowItems - fromRating) < 0.051 then
+            units[kind] = "percent"
+        end
+    end
+    return units[kind] or "rating", units[kind] ~= nil
+end
+
 -- Should the Stats tab show the character sheet (talents, race and buffs
 -- included)? The "Include talents, race and buffs" setting, on by default.
 function Stats:IncludeTalents()

@@ -11,7 +11,7 @@
 --     slots = { [slotID] = { itemID, ... } },  -- first is the BiS, then alternatives
 --     notes = { [slotID] = "Enchant: +7 Agility" },
 --     focus = { [statKey] = true },            -- stats this plan cares about
---     hitType = "ranged", hitTarget = 8,       -- see Hit.lua (nil: class default / none)
+--     hitType = "ranged", hitTarget = "boss",  -- see Hit.lua (nil: class default / none)
 -- }
 
 local _, QM = ...

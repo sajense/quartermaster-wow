@@ -183,6 +183,8 @@ commands.stats = function()
     if #rows == 0 then QM:Print("no item stats yet") return end
     QM:Print("%s: now -> plan", QM.Plans:Active(QM.me).name)
     print("  " .. (QM.Hit:Line(QM.me)))
+    local xline = QM.Hit:ExpertiseLine(QM.me)
+    if xline then print("  " .. xline) end
     for _, r in ipairs(rows) do
         print(string.format("  %s%s: %s -> %s%s", r.focus and "* " or "", r.label, QM.Stats:Format(r.now),
             QM.Stats:Format(r.plan), r.delta ~= 0 and (" (" .. QM.Stats:Format(r.delta, true) .. ")") or ""))

@@ -17,6 +17,7 @@ local DEFAULTS = {
     accountBank = {},      -- [itemID] = count, shared by all characters
     notes = {},            -- [itemID] = your own note ("Quest: ... from ...")
     drops = {},            -- [itemID] = { { instance, boss } }, learned from the Adventure Guide
+    units = {},            -- ["hit"/"crit"/"expertise"] = "rating" or "percent", as items carry them (Stats.lua)
 }
 
 local function copyDefaults(src, dst)

@@ -39,6 +39,16 @@ local ITEMS = {
               stats = { ITEM_MOD_AGILITY_SHORT = 12, ITEM_MOD_HIT_RATING_SHORT = 30, ITEM_MOD_CRIT_RATING_SHORT = 5 } },
     [142] = { name = "Spellweave Band", equipLoc = "INVTYPE_FINGER", quality = 3,
               stats = { ITEM_MOD_HIT_SPELL_RATING_SHORT = 20 } },
+    [150] = { name = "Hawkeye Bow", equipLoc = "INVTYPE_RANGED", quality = 3,
+              stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 30.5 } },
+    [151] = { name = "Satyr's Bow", equipLoc = "INVTYPE_RANGED", quality = 3,
+              stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 41.2, ITEM_MOD_INTELLECT_SHORT = 10 } },
+    [152] = { name = "Bracers of Precision", equipLoc = "INVTYPE_WRIST", quality = 3,
+              stats = { ITEM_MOD_HIT_RATING_SHORT = 1, ITEM_MOD_CRIT_RATING_SHORT = 1 } },
+    [153] = { name = "Bracers of the Eagle", equipLoc = "INVTYPE_WRIST", quality = 3,
+              stats = { ITEM_MOD_HIT_RATING_SHORT = 3, ITEM_MOD_CRIT_RATING_SHORT = 2 } },
+    [154] = { name = "Edgemaster's Handguards", equipLoc = "INVTYPE_HAND", quality = 3,
+              stats = { ITEM_MOD_EXPERTISE_RATING_SHORT = 10 } },
     [111] = { name = "Libram of Fervor", equipLoc = "INVTYPE_RELIC", quality = 3 },
     [112] = { name = "Skul's Ghastly Touch", equipLoc = "INVTYPE_RANGEDRIGHT", quality = 3 },
 }
@@ -1065,10 +1075,10 @@ tests["hit: measured like the character sheet; plan swaps only item rating"] = f
     assert(s.planRating == 40, "20 - 10 worn + 30 planned")
     assert(s.planFromRating == 4 and s.plan == 7, tostring(s.plan))
     assert(s.short == nil and s.over == nil, "no target yet")
-    QM.Hit:SetTarget(QM.me, 8)
+    QM.Hit:SetTarget(QM.me, "boss")
     s = QM.Hit:Summary(QM.me)
-    assert(math.abs(s.short - 1) < 1e-9)
-    QM.Hit:SetTarget(QM.me, 5)
+    assert(s.target == 8 and math.abs(s.short - 1) < 1e-9)
+    QM.Hit:SetTarget(QM.me, "same")
     assert(QM.Hit:Summary(QM.me).over == 2)
 end
 
@@ -1099,7 +1109,7 @@ end
 
 tests["hit: each plan keeps its own hit type and target; alts show their last measurement"] = function()
     local QM = hunterWithHit()
-    QM.Hit:SetTarget(QM.me, 8)
+    QM.Hit:SetTarget(QM.me, "boss")
     QM.Plans:New(QM.me, "Leveling")
     assert(QM.Hit:TargetFor(QM.me) == nil)
     QM = relog(QM, { name = "Tank", class = "WARRIOR" }, function() wow.combat.rating[7] = 0 end)
@@ -1119,7 +1129,7 @@ tests["window: hit line, menu and tooltip in the Stats tab"] = function()
     assert(hit.shown)
     has(hit.text.text, "Ranged hit 5.0% now, 7.0% with this plan")
     wow.click(hit)
-    wow.click(choiceRow("8% (raid bosses, per guides)"))
+    wow.click(choiceRow("Raid bosses: 8% (WoW Forever guides)"))
     assert(QM.Hit:TargetFor(QM.me) == 8)
     has(hit.text.text, "1.0% short of 8.0%")
     wow.runScript(hit, "OnEnter")
@@ -1230,6 +1240,89 @@ tests["options page, window checkbox and /qm talents share one setting"] = funct
     wow.openedSettings = nil
     _G.Quartermaster_OnCompartmentClick(nil, "RightButton")
     assert(wow.openedSettings == 7)
+end
+
+-- WoW Forever consensus: caps, units, conversions, weapon, expertise ------------
+
+tests["targets follow the hit type: spells 4% / 17%, melee and ranged 5% / 8%"] = function()
+    local QM = hunterWithHit()
+    QM.Hit:SetTarget(QM.me, "boss")
+    assert(QM.Hit:TargetFor(QM.me) == 8)
+    QM.Hit:SetType(QM.me, "spell")
+    assert(QM.Hit:TargetFor(QM.me) == 17)
+    QM.Hit:SetTarget(QM.me, "same")
+    assert(QM.Hit:TargetFor(QM.me) == 4)
+    assert(QM.Hit:TargetText("boss", "spell") == "Raid bosses: 17% (WoW Forever guides)")
+    QM.Plans:Active(QM.me).hitTarget = 8       -- saved by an earlier version
+    QM.Hit:SetType(QM.me, "ranged")
+    assert(QM.Hit:TargetFor(QM.me) == 8)
+end
+
+tests["units: items carrying hit and crit as % are detected and swapped as %"] = function()
+    local QM = boot(nil, function()
+        wow.equipped[9] = 152                    -- worn: 1% hit, 1% crit as item stats
+        wow.combat.rating[7] = 10                -- the game: 10 rating = 1.0%
+        wow.combat.rating[10] = 10
+        wow.combat.other.ranged = 3
+        wow.sheet = { primary = { 30, 100, 80, 40, 50 }, ap = 200, rap = 500,
+            crit = { melee = 4, ranged = 5, spell = 2 }, spell = 0, heal = 0, armor = 1000 }
+    end)
+    QM.Wishlist:Add(QM.me, 153)                  -- plan: 3% hit, 2% crit
+    local s = QM.Hit:Summary(QM.me)
+    assert(s.units == "percent" and s.unitsConfirmed)
+    assert(s.planFromRating == 3 and s.plan == 6, "1% swapped for 3%, plus 3% talents")
+    assert(QM.db.units.hit == "percent", "remembered for the account")
+    local crit = rowByKey(QM.Stats:Rows(QM.me), "sheet:critRanged")
+    assert(crit.now == 5 and crit.plan == 6, "crit: +1% as items carry it, not x0.1")
+end
+
+tests["units: rating detected when items add up to the game's rating"] = function()
+    local QM = boot(nil, function()
+        wow.equipped[1] = 140                    -- 10 Hit Rating
+        wow.combat.rating[7] = 10
+    end)
+    local s = QM.Hit:Summary(QM.me)
+    assert(s.units == "rating" and s.unitsConfirmed and QM.db.units.hit == "rating")
+end
+
+tests["conversions: any primary stat the game converts counts (Careful Aim: Int -> AP)"] = function()
+    local QM = hunterWithSheet()
+    wow.convert.rap[4] = 1                       -- this hunter's talents: 1 ranged AP per Int
+    wow.fire("UNIT_STATS", "player")
+    QM.Wishlist:Add(QM.me, 151)                  -- +10 Intellect on the bow
+    local rap = rowByKey(QM.Stats:Rows(QM.me), "sheet:rap")
+    assert(rap.plan == 504 + 10, tostring(rap.plan))
+end
+
+tests["weapon DPS comes first for melee and ranged plans"] = function()
+    local QM = hunterWithSheet()
+    wow.equipped[18] = 150
+    wow.fire("PLAYER_EQUIPMENT_CHANGED", 18)
+    QM.Wishlist:Add(QM.me, 151)
+    local rows = QM.Stats:Rows(QM.me)
+    assert(rows[1].key == "sheet:weaponRanged" and rows[1].now == 30.5 and rows[1].plan == 41.2)
+    for _, r in ipairs(rows) do assert(r.key ~= "ITEM_MOD_DAMAGE_PER_SECOND_SHORT", "not listed twice") end
+    QM.Hit:SetType(QM.me, "spell")
+    assert(rowByKey(QM.Stats:Rows(QM.me), "sheet:weaponRanged") == nil)
+end
+
+tests["expertise: melee plans against the 6.5% dodge cap"] = function()
+    local QM = boot(nil, function()
+        wow.player.class = "WARRIOR"
+        wow.combat.expertise = 2
+        wow.combat.rating[24] = 0
+    end)
+    QM.Wishlist:Add(QM.me, 154)                  -- +10 expertise rating -> +1%
+    local x = QM.Hit:Expertise(QM.me)
+    assert(x.now == 2 and x.plan == 3 and math.abs(x.short - 3.5) < 1e-9)
+    slash("")
+    wow.click(wow.named.QuartermasterFrameTab2)
+    local line = wow.named.QuartermasterExpertise
+    assert(line.shown)
+    has(line.text.text, "Expertise 2.0% now, 3.0% with this plan")
+    has(line.text.text, "3.5% short of 6.5% (dodge)")
+    QM.Hit:SetType(QM.me, "ranged")
+    assert(QM.Hit:Expertise(QM.me) == nil and not line.shown)
 end
 
 -- Forever specifics -----------------------------------------------------------

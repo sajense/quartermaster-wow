@@ -35,15 +35,33 @@ local TYPES = {
 Hit.TYPES = TYPES
 Hit.ORDER = { "melee", "ranged", "spell" }
 
--- Targets offered in the menu. The numbers come from player guides
--- (Forever: 5% against same-level enemies, 8% against raid bosses), not
--- from Blizzard, so the menu says so; the game's own hit cap note is in
--- the tooltip.
-Hit.TARGETS = {
-    { value = nil, text = "No target" },
-    { value = 5, text = "5% (same-level enemies, per guides)" },
-    { value = 8, text = "8% (raid bosses, per guides)" },
+-- Hit caps by attack type, from the WoW Forever guides (Icy Veins, Method,
+-- Conquest Capped agree; Blizzard doesn't publish them): spells need 4%
+-- against same-level enemies and 17% against raid bosses, melee and ranged
+-- 5% and 8%. A plan stores which of the two it aims for ("same" / "boss"),
+-- so changing the hit type keeps the right number. The game's own hit cap
+-- note is in the tooltip.
+Hit.CAPS = {
+    spell = { same = 4, boss = 17 },
+    melee = { same = 5, boss = 8 },
+    ranged = { same = 5, boss = 8 },
 }
+Hit.TARGETS = {
+    { id = nil, text = "No target" },
+    { id = "same", text = "Same-level enemies" },
+    { id = "boss", text = "Raid bosses" },
+}
+
+-- Menu text for a target, with the number for this hit type.
+function Hit:TargetText(id, hitType)
+    for _, t in ipairs(self.TARGETS) do
+        if t.id == id then
+            if not id then return t.text end
+            return string.format("%s: %d%% (WoW Forever guides)", t.text, self.CAPS[hitType][id])
+        end
+    end
+    return "?"
+end
 
 -- Which hit a class usually needs; a plan can change it.
 local DEFAULT_TYPE = { HUNTER = "ranged", MAGE = "spell", PRIEST = "spell", WARLOCK = "spell" }
@@ -58,9 +76,15 @@ function Hit:TypeFor(key)
     return plan and plan.hitType or self:DefaultType(key)
 end
 
+-- The plan's target: its id ("same" / "boss") and the % for the plan's
+-- hit type. Plans saved with a number (before targets followed the type)
+-- are read as the nearest of the two.
 function Hit:TargetFor(key)
     local plan = QM.Plans:Active(key, true)
-    return plan and plan.hitTarget or nil
+    local id = plan and plan.hitTarget
+    if type(id) == "number" then id = id >= 8 and "boss" or "same" end
+    if id ~= "same" and id ~= "boss" then return nil, nil end
+    return self.CAPS[self:TypeFor(key)][id], id
 end
 
 function Hit:SetType(key, hitType)
@@ -99,6 +123,17 @@ function Hit:Measure()
         rating, fromRating, other = plain(okR and rating), plain(okB and fromRating), plain(okM and other)
         if other == nil then return false end      -- hidden: keep the last measurement
         snap[name] = { rating = rating or 0, fromRating = fromRating or 0, other = other }
+    end
+    -- Expertise: the sheet shows GetExpertise() (main hand) as a %
+    -- (Camelot/PaperDollFrameStats.lua); the rating part is CR_EXPERTISE.
+    local expertise = plain(select(2, pcall(GetExpertise)))
+    if expertise then
+        local index = _G.CR_EXPERTISE or 24
+        local okR, rating = pcall(GetCombatRating, index)
+        local okB, fromRating = pcall(GetCombatRatingBonus, index)
+        rating, fromRating = plain(okR and rating) or 0, plain(okB and fromRating) or 0
+        snap.expertise = { total = expertise, rating = rating, fromRating = fromRating,
+            other = expertise - fromRating }
     end
     snap.level = UnitLevel("player")
     snap.at = GetServerTime()
@@ -162,8 +197,15 @@ function Hit:Summary(key)
         nowItems = nowItems + self:ItemRating(slot.now, hitType)
         planItems = planItems + self:ItemRating(slot.plan, hitType)
     end
-    local planRating = math.max(0, s.rating - nowItems + planItems)
-    local planFromRating = ratingToPercent(s, t.cr(), planRating)
+    local units, sure = QM.Stats:Units("hit", nowItems, s.rating, s.fromRating)
+    local planRating, planFromRating
+    if units == "percent" then
+        -- Items carry hit as a %: swap the items' % directly.
+        planFromRating = math.max(0, s.fromRating - nowItems + planItems)
+    else
+        planRating = math.max(0, s.rating - nowItems + planItems)
+        planFromRating = ratingToPercent(s, t.cr(), planRating)
+    end
     -- "Include talents, race and buffs" off: hit from gear only.
     local other = QM.Stats:IncludeTalents() and s.other or 0
     local out = {
@@ -171,13 +213,72 @@ function Hit:Summary(key)
         now = s.fromRating + other, fromRating = s.fromRating, other = other, rating = s.rating,
         planRating = planRating, planFromRating = planFromRating,
         plan = planFromRating and (planFromRating + other) or nil,
-        target = self:TargetFor(key), level = snap.level, at = snap.at, gearOnly = not QM.Stats:IncludeTalents(),
+        target = (self:TargetFor(key)), level = snap.level, at = snap.at, gearOnly = not QM.Stats:IncludeTalents(),
+        units = units, unitsConfirmed = sure,
     }
     if out.target and out.plan then
         local gap = out.target - out.plan
         if gap > 0.05 then out.short = gap else out.over = -gap end
     end
     return out
+end
+
+local function pct(v) return v and string.format("%.1f%%", v) or "?" end
+Hit.Percent = pct
+
+-- Expertise caps against raid bosses, from the WoW Forever guides (Icy
+-- Veins' Protection Warrior page and others): 6.5% removes the boss's
+-- dodge, which is all that matters attacking from behind; tanks in front
+-- also face parry, removed at 14%.
+Hit.EXPERTISE = { dodge = 6.5, parry = 14 }
+
+local function itemStat(link, match)
+    if not link then return 0 end
+    local ok, stats = pcall(C_Item.GetItemStats, link)
+    if not ok or type(stats) ~= "table" then return 0 end
+    local total = 0
+    for k, v in pairs(stats) do
+        if type(k) == "string" and type(v) == "number" and k:upper():find(match, 1, true) then total = total + v end
+    end
+    return total
+end
+
+-- Expertise now and with the plan (melee plans), or nil if not measured.
+-- { now, fromRating, other, plan, short, dodge, parry }
+function Hit:Expertise(key)
+    local c = QM.db.chars[key]
+    local e = c and c.hit and c.hit.expertise
+    if not e or self:TypeFor(key) ~= "melee" then return nil end
+    local nowItems, planItems = 0, 0
+    for _, slot in pairs(QM.Stats:Layout(key)) do
+        nowItems = nowItems + itemStat(slot.now, "EXPERTISE")
+        planItems = planItems + itemStat(slot.plan, "EXPERTISE")
+    end
+    local units = QM.Stats:Units("expertise", nowItems, e.rating, e.fromRating)
+    local planFrom
+    if units == "percent" then
+        planFrom = math.max(0, e.fromRating - nowItems + planItems)
+    else
+        local rating = math.max(0, e.rating - nowItems + planItems)
+        planFrom = ratingToPercent({ rating = e.rating, fromRating = e.fromRating }, _G.CR_EXPERTISE or 24, rating)
+    end
+    local other = QM.Stats:IncludeTalents() and e.other or 0
+    local out = { now = e.fromRating + other, fromRating = e.fromRating, other = other,
+        plan = planFrom and (planFrom + other) or nil, dodge = self.EXPERTISE.dodge, parry = self.EXPERTISE.parry }
+    if out.plan and out.plan < out.dodge - 0.05 then out.short = out.dodge - out.plan end
+    return out
+end
+
+function Hit:ExpertiseLine(key)
+    local x = self:Expertise(key)
+    if not x then return nil end
+    local line = string.format("Expertise %s now, %s with this plan", pct(x.now), pct(x.plan))
+    if x.short then
+        line = line .. string.format(" · |cffff8040%s short of %s (dodge)|r", pct(x.short), pct(x.dodge))
+    else
+        line = line .. string.format(" · |cff20ff20dodge cap %s reached|r", pct(x.dodge))
+    end
+    return line, x
 end
 
 -- Blizzard's own hit cap note for a class, as the character sheet shows it.
@@ -190,8 +291,6 @@ function Hit:CapNote(key)
     return ok and note or nil
 end
 
-local function pct(v) return v and string.format("%.1f%%", v) or "?" end
-Hit.Percent = pct
 
 -- One line for the window and /qm stats.
 function Hit:Line(key)

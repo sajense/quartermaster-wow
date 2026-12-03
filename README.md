@@ -32,7 +32,10 @@ works with a gamepad in Forever's gamepad mode too.
   target you choose ("Ranged hit 5.0% now, 7.0% with this plan · 1.0%
   short of 8.0%"). Read from the game like the character sheet does, so
   talents, race and buffs count; the tooltip splits gear from talents and
-  shows Blizzard's hit cap note. Then your character sheet (Strength,
+  shows Blizzard's hit cap note. Targets follow the attack type (spells
+  4% / 17%, melee and ranged 5% / 8%, per the WoW Forever guides); melee
+  plans also get an expertise line against the bosses' 6.5% dodge. Then
+  weapon DPS (melee and ranged plans) and your character sheet (Strength,
   Agility, attack power, crit, spell damage, armor, ...), now and with the
   plan: "now" is what the game shows, talents, race and buffs included;
   the plan adds the gear change on top using the game's own conversions

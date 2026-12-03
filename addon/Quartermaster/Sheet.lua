@@ -30,7 +30,7 @@ local _, QM = ...
 local Sheet = QM:RegisterModule("Sheet", {})
 
 -- Stat indices (UnitStat) and rating indices, as Forever's UI uses them.
-local STR, AGI, STA, INT, SPI = 1, 2, 3, 4, 5
+local STR, SPI = 1, 5          -- Strength .. Spirit (UnitStat indices 1-5)
 local function cr(name, fallback) return _G[name] or fallback end
 local ARMOR_PER_AGILITY = 2    -- Camelot/PaperDollFrameStats.lua
 
@@ -91,17 +91,24 @@ function Sheet:Measure()
     s.healing = plain(call(GetSpellBonusHealing)) or 0
     local _, armor = call(UnitArmor, "player")
     s.armor = plain(armor) or 0
-    s.rates = {
-        apPerStr = rate(GetAttackPowerForStat, STR), apPerAgi = rate(GetAttackPowerForStat, AGI),
-        rapPerStr = rate(GetRangedAttackPowerForStat, STR), rapPerAgi = rate(GetRangedAttackPowerForStat, AGI),
-        critPerAgi = rate(GetCritChanceFromStat, AGI, 100),
-        spellCritPerInt = rate(GetSpellCritChanceFromStat, INT, 100),
-        critPerRating = {
-            melee = ratingRate(cr("CR_CRIT_MELEE", 9)),
-            ranged = ratingRate(cr("CR_CRIT_RANGED", 10)),
-            spell = ratingRate(cr("CR_CRIT_SPELL", 11)),
-        },
-    }
+    -- What one point of each primary stat is worth, for every stat: talents
+    -- can turn any of them into attack power or crit (Careful Aim gives
+    -- Marksmanship hunters attack power from Intellect, per the WoW Forever
+    -- guides), so nothing is assumed about which stat converts.
+    s.rates = { ap = {}, rap = {}, crit = {}, spellCrit = {}, critPerRating = {} }
+    for i = STR, SPI do
+        s.rates.ap[i] = rate(GetAttackPowerForStat, i)
+        s.rates.rap[i] = rate(GetRangedAttackPowerForStat, i)
+        s.rates.crit[i] = rate(GetCritChanceFromStat, i, 100)
+        s.rates.spellCrit[i] = rate(GetSpellCritChanceFromStat, i, 100)
+    end
+    s.critRating, s.critFromRating = {}, {}
+    for kind, index in pairs({ melee = cr("CR_CRIT_MELEE", 9), ranged = cr("CR_CRIT_RANGED", 10),
+        spell = cr("CR_CRIT_SPELL", 11) }) do
+        s.rates.critPerRating[kind] = ratingRate(index)
+        s.critRating[kind] = plain(call(GetCombatRating, index)) or 0
+        s.critFromRating[kind] = plain(call(GetCombatRatingBonus, index)) or 0
+    end
     s.level = UnitLevel("player")
     s.at = GetServerTime()
     QM:Char().sheet = s
@@ -124,6 +131,8 @@ local function sheetField(key)
         return "critAll"
     end
     if has("HIT") then return "hit" end               -- Hit.lua
+    if has("EXPERTISE") then return "expertise" end   -- Hit.lua
+    if has("DAMAGE_PER_SECOND") or K:find("_DPS", 1, true) then return "dps" end
     if has("ATTACK_POWER") then return has("RANGED") and "rap" or "ap" end
     if has("STRENGTH") then return "str" end
     if has("AGILITY") then return "agi" end
@@ -138,9 +147,10 @@ end
 Sheet.Field = sheetField
 
 -- Gear change of the plan, per sheet field, plus item stats the sheet
--- doesn't cover: change[field], others[statKey] = { now, plan }.
+-- doesn't cover: change[field], others[statKey] = { now, plan }, and what
+-- the worn items add up to per field (worn[field]).
 function Sheet:GearChange(key)
-    local change, others = {}, {}
+    local change, others, worn = {}, {}, {}
     local function add(link, sign)
         if not link then return end
         local ok, stats = pcall(C_Item.GetItemStats, link)
@@ -150,6 +160,7 @@ function Sheet:GearChange(key)
                 local field = sheetField(k)
                 if field then
                     change[field] = (change[field] or 0) + sign * v
+                    if sign < 0 then worn[field] = (worn[field] or 0) + v end
                 else
                     local o = others[k] or { now = 0, plan = 0 }
                     others[k] = o
@@ -162,54 +173,86 @@ function Sheet:GearChange(key)
         add(slot.now, -1)
         add(slot.plan, 1)
     end
-    return change, others
+    return change, others, worn
+end
+
+-- Weapon damage per second of the weapon in a slot (item stat), or 0.
+function Sheet:WeaponDPS(link)
+    if not link then return 0 end
+    local ok, stats = pcall(C_Item.GetItemStats, link)
+    if not ok or type(stats) ~= "table" then return 0 end
+    for k, v in pairs(stats) do
+        if type(k) == "string" and type(v) == "number" and sheetField(k) == "dps" then return v end
+    end
+    return 0
 end
 
 local LABELS = {
     str = "Strength", agi = "Agility", sta = "Stamina", int = "Intellect", spi = "Spirit",
     ap = "Attack Power", rap = "Ranged Attack Power", spellDamage = "Spell Damage", healing = "Healing",
     critMelee = "Crit chance", critRanged = "Ranged crit chance", critSpell = "Spell crit chance",
-    armor = "Armor",
+    armor = "Armor", weaponMelee = "Weapon DPS (main hand)", weaponRanged = "Weapon DPS (ranged)",
 }
 Sheet.LABELS = LABELS
 
 -- Sheet rows for a character's active plan, or nil if never measured:
--- { { key, label, now, plan, delta, percent, focus }, ... } in character
--- sheet order, the attack/crit rows for the plan's hit type (Hit.lua):
--- melee, ranged or spell. Plus the item stats the sheet doesn't show.
+-- { { key, label, now, plan, percent, weapon }, ... } in character sheet
+-- order, the attack/crit rows for the plan's hit type (Hit.lua): melee,
+-- ranged or spell. For melee and ranged the weapon comes first: the WoW
+-- Forever guides agree weapon damage is the top stat for physical damage.
+-- Then the item stats the sheet doesn't show.
+local FIELDS = { "str", "agi", "sta", "int", "spi" }
+
 function Sheet:Rows(key)
     local c = QM.db.chars[key]
     local s = c and c.sheet
     if not s then return nil end
-    local d, others = self:GearChange(key)
+    local d, others, worn = self:GearChange(key)
     local r = s.rates or {}
-    local cpr = r.critPerRating or {}
     local function g(f) return d[f] or 0 end
+    -- What the primary stat change converts to, by the game's own rates.
+    local function converted(rates)
+        local total = 0
+        for i, f in ipairs(FIELDS) do total = total + g(f) * ((rates or {})[i] or 0) end
+        return total
+    end
+    -- Crit from items: rating or %, whichever the items carry (Stats:Units).
+    local function critChange(kind, field)
+        local change = g(field) + g("critAll")
+        local now = (worn[field] or 0) + (worn.critAll or 0)
+        local units = QM.Stats:Units("crit", now, (s.critRating or {})[kind], (s.critFromRating or {})[kind])
+        if units == "percent" then return change end
+        return change * ((r.critPerRating or {})[kind] or 0)
+    end
     local rows = {}
-    local function row(id, now, plan, percent)
+    local function row(id, now, plan, extra)
         if now == 0 and plan == 0 then return end
-        rows[#rows + 1] = { key = "sheet:" .. id, label = LABELS[id], now = now, plan = plan, percent = percent }
+        local out = { key = "sheet:" .. id, label = LABELS[id], now = now, plan = plan }
+        for k, v in pairs(extra or {}) do out[k] = v end
+        rows[#rows + 1] = out
+    end
+    local hitType = QM.Hit:TypeFor(key)
+    local layout = QM.Stats:Layout(key)
+    if hitType == "ranged" then
+        row("weaponRanged", self:WeaponDPS(layout[18].now), self:WeaponDPS(layout[18].plan), { weapon = true })
+    elseif hitType == "melee" then
+        row("weaponMelee", self:WeaponDPS(layout[16].now), self:WeaponDPS(layout[16].plan), { weapon = true })
     end
     local p = s.primary
-    row("str", p[STR], p[STR] + g("str"))
-    row("agi", p[AGI], p[AGI] + g("agi"))
-    row("sta", p[STA], p[STA] + g("sta"))
-    row("int", p[INT], p[INT] + g("int"))
-    row("spi", p[SPI], p[SPI] + g("spi"))
-    local hitType = QM.Hit:TypeFor(key)
+    for i, f in ipairs(FIELDS) do row(f, p[i], p[i] + g(f)) end
     if hitType == "melee" then
-        row("ap", s.ap, s.ap + g("ap") + g("str") * (r.apPerStr or 0) + g("agi") * (r.apPerAgi or 0))
-        row("critMelee", s.crit.melee, s.crit.melee + (g("critMelee") + g("critAll")) * (cpr.melee or 0)
-            + g("agi") * (r.critPerAgi or 0), true)
+        row("ap", s.ap, s.ap + g("ap") + converted(r.ap))
+        row("critMelee", s.crit.melee, s.crit.melee + critChange("melee", "critMelee") + converted(r.crit),
+            { percent = true })
     elseif hitType == "ranged" then
-        row("rap", s.rap, s.rap + g("rap") + g("ap") + g("str") * (r.rapPerStr or 0) + g("agi") * (r.rapPerAgi or 0))
-        row("critRanged", s.crit.ranged, s.crit.ranged + (g("critRanged") + g("critAll")) * (cpr.ranged or 0)
-            + g("agi") * (r.critPerAgi or 0), true)
+        row("rap", s.rap, s.rap + g("rap") + g("ap") + converted(r.rap))
+        row("critRanged", s.crit.ranged, s.crit.ranged + critChange("ranged", "critRanged") + converted(r.crit),
+            { percent = true })
     else
         row("spellDamage", s.spellDamage, s.spellDamage + g("spellDamage"))
         row("healing", s.healing, s.healing + g("healing"))
-        row("critSpell", s.crit.spell, s.crit.spell + (g("critSpell") + g("critAll")) * (cpr.spell or 0)
-            + g("int") * (r.spellCritPerInt or 0), true)
+        row("critSpell", s.crit.spell, s.crit.spell + critChange("spell", "critSpell") + converted(r.spellCrit),
+            { percent = true })
     end
     row("armor", s.armor, s.armor + g("armor") + g("agi") * ARMOR_PER_AGILITY)
     for k, o in pairs(others) do

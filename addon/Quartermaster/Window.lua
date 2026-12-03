@@ -37,8 +37,9 @@ local RIGHT_W = WIDTH - RIGHT_X - 18
 local ROW_H = 36
 local MAX_ROWS = 11          -- rows in the pool (Farm, Alts)
 local SLOT_ROWS = 6          -- rows on the Slot tab (search box and note take the rest)
-local STAT_ROWS, STAT_H = 14, 18
+local STAT_ROWS, STAT_H = 13, 18
 local STATS_Y = -78          -- the stats table, under the hit line
+local STATS_Y_EXPERTISE = -100  -- ... and under the expertise line (melee plans)
 
 W.TABS = { "Slot", "Stats", "Farm", "Alts" }
 
@@ -466,8 +467,16 @@ local function newStatRow(parent, i)
     end)
     r:SetScript("OnEnter", function(row)
         if not row.stat then return end
-        textTooltip(row, row.stat.label, row.stat.focus and "Click: stop focusing on this stat"
-            or "Click: focus on this stat. Focus stats stay at the top and are what this plan is for.")
+        local text = row.stat.focus and "Click: stop focusing on this stat"
+            or "Click: focus on this stat. Focus stats stay at the top and are what this plan is for."
+        if row.stat.key == "sheet:weaponRanged" then
+            text = "Weapon damage is the top stat for hunters (WoW Forever guides). Aimed Shot uses the "
+                .. "weapon's damage per hit, not its speed, so a slower weapon can be better: compare the "
+                .. "weapons' damage in their tooltips.\n\n" .. text
+        elseif row.stat.key == "sheet:weaponMelee" then
+            text = "Weapon damage is the top stat for physical damage (WoW Forever guides).\n\n" .. text
+        end
+        textTooltip(row, row.stat.label, text)
     end)
     r:SetScript("OnLeave", function() GameTooltip:Hide() end)
     return r
@@ -492,6 +501,38 @@ function W:BuildHitLine(f)
     b:SetScript("OnEnter", function(btn) W:HitTooltip(btn) end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
     f.hit = b
+
+    -- Expertise, for melee plans: against the boss dodge cap.
+    local x = CreateFrame("Button", "QuartermasterExpertise", f)
+    x:SetSize(RIGHT_W, 22)
+    x:SetPoint("TOPLEFT", RIGHT_X, -72)
+    x:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+    x.text = x:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    x.text:SetPoint("LEFT", 4, 0)
+    x.text:SetPoint("RIGHT", -4, 0)
+    x.text:SetJustifyH("LEFT")
+    x.text:SetWordWrap(false)
+    x:SetScript("OnEnter", function(btn) W:ExpertiseTooltip(btn) end)
+    x:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    f.expertise = x
+end
+
+function W:ExpertiseTooltip(owner)
+    local x = QM.Hit:Expertise(self.key)
+    if not x then return end
+    local P = QM.Hit.Percent
+    GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+    GameTooltip:SetText("Expertise")
+    GameTooltip:AddLine("Lowers the chance your attacks are dodged or parried.", 1, 1, 1, true)
+    GameTooltip:AddDoubleLine("Now", P(x.now), 1, 0.82, 0, 1, 1, 1)
+    GameTooltip:AddDoubleLine("  from gear", P(x.fromRating), 1, 1, 1, 1, 1, 1)
+    if x.other ~= 0 then GameTooltip:AddDoubleLine("  from talents and other", P(x.other), 1, 1, 1, 1, 1, 1) end
+    GameTooltip:AddDoubleLine("With this plan", P(x.plan), 1, 0.82, 0, 1, 1, 1)
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddLine(string.format("Raid bosses, per the WoW Forever guides: %s removes their dodge (all that "
+        .. "matters from behind); tanks in front also face parry, removed at %s.", P(x.dodge), P(x.parry)),
+        0.7, 0.7, 0.7, true)
+    GameTooltip:Show()
 end
 
 function W:HitMenu(root)
@@ -502,9 +543,11 @@ function W:HitMenu(root)
             function(t) QM.Hit:SetType(key, t) end, name)
     end
     root:CreateTitle("Target")
+    local hitType = QM.Hit:TypeFor(key)
     for i, t in ipairs(QM.Hit.TARGETS) do
-        root:CreateRadio(t.text, function(index) return QM.Hit:TargetFor(key) == QM.Hit.TARGETS[index].value end,
-            function(index) QM.Hit:SetTarget(key, QM.Hit.TARGETS[index].value) end, i)
+        root:CreateRadio(QM.Hit:TargetText(t.id, hitType),
+            function(index) return select(2, QM.Hit:TargetFor(key)) == QM.Hit.TARGETS[index].id end,
+            function(index) QM.Hit:SetTarget(key, QM.Hit.TARGETS[index].id) end, i)
     end
 end
 
@@ -522,15 +565,15 @@ function W:HitTooltip(owner)
     end
     GameTooltip:SetText(s.label .. " chance")
     GameTooltip:AddDoubleLine("Now", P(s.now), 1, 0.82, 0, 1, 1, 1)
-    GameTooltip:AddDoubleLine("  from Hit Rating on gear (" .. s.rating .. ")", P(s.fromRating), 1, 1, 1, 1, 1, 1)
+    GameTooltip:AddDoubleLine("  from gear (Hit Rating " .. s.rating .. ")", P(s.fromRating), 1, 1, 1, 1, 1, 1)
     if s.gearOnly then
         GameTooltip:AddLine("  talents, race and buffs left out (setting)", 0.7, 0.7, 0.7)
     else
         GameTooltip:AddDoubleLine("  from talents, race, buffs and other", P(s.other), 1, 1, 1, 1, 1, 1)
     end
     GameTooltip:AddDoubleLine("With this plan", P(s.plan), 1, 0.82, 0, 1, 1, 1)
-    GameTooltip:AddDoubleLine("  from Hit Rating on gear (" .. s.planRating .. ")", P(s.planFromRating),
-        1, 1, 1, 1, 1, 1)
+    GameTooltip:AddDoubleLine("  from gear" .. (s.planRating and (" (Hit Rating " .. s.planRating .. ")") or ""),
+        P(s.planFromRating), 1, 1, 1, 1, 1, 1)
     if s.target then
         GameTooltip:AddDoubleLine("Target", P(s.target), 1, 0.82, 0, 1, 1, 1)
     end
@@ -542,6 +585,11 @@ function W:HitTooltip(owner)
     if note then
         GameTooltip:AddLine(" ")
         GameTooltip:AddLine(note, 1, 0.82, 0, true)
+    end
+    if s.type == "melee" then
+        GameTooltip:AddLine("Dual wielding: special attacks use this cap; auto attacks with two weapons miss "
+            .. "far more (about 24% / 27-29% per the WoW Forever guides) and aren't worth capping.",
+            0.7, 0.7, 0.7, true)
     end
     local c = QM.db.chars[key]
     if c and (c.class == "HUNTER" or c.class == "WARLOCK") then
@@ -947,6 +995,16 @@ function W:DrawStats()
     local line, measured = QM.Hit:Line(self.key)
     f.hit.text:SetText(line)
     if not measured then f.hit.text:SetTextColor(0.6, 0.6, 0.6) else f.hit.text:SetTextColor(1, 1, 1) end
+    local xline = QM.Hit:ExpertiseLine(self.key)
+    f.expertise:SetShown(xline ~= nil)
+    f.expertise.text:SetText(xline or "")
+    local top = xline and STATS_Y_EXPERTISE or STATS_Y
+    f.statHead:ClearAllPoints()
+    f.statHead:SetPoint("TOPLEFT", RIGHT_X, top)
+    for i, r in ipairs(f.statRows) do
+        r:ClearAllPoints()
+        r:SetPoint("TOPLEFT", RIGHT_X, top - i * STAT_H)
+    end
     local mode
     self.statList, mode = QM.Stats:Rows(self.key)
     f.talents:SetChecked(QM.Stats:IncludeTalents())
@@ -996,7 +1054,7 @@ function W:DrawStats()
         .. "enemies or in certain zones.|r"
     local shown = math.max(0, math.min(STAT_ROWS, #self.statList - self.offset))
     f.info:ClearAllPoints()
-    f.info:SetPoint("TOPLEFT", RIGHT_X + 4, STATS_Y - (shown + 1) * STAT_H - 8)
+    f.info:SetPoint("TOPLEFT", RIGHT_X + 4, top - (shown + 1) * STAT_H - 8)
     f.info:SetPoint("RIGHT", -18, 0)
     f.info:SetText(table.concat(lines, "\n"))
 end
@@ -1018,6 +1076,7 @@ function W:Refresh()
     f.note:SetShown(slotTab and not searching)
     f.statHead:SetShown(statsTab)
     f.hit:SetShown(statsTab)
+    f.expertise:SetShown(false)
     f.talents:SetShown(statsTab)
     f.slotOnly:SetChecked(QM.db.settings.searchSlotOnly)
     for _, r in ipairs(f.statRows) do r:SetShown(false) end

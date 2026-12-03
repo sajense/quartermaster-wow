@@ -34,8 +34,13 @@ function M.reset()
     M.sets = {}
     -- Character sheet numbers: Hit Rating per CR index, % per point of
     -- rating, hit from everything else, and whether stats are secret now.
-    M.combat = { rating = { [6] = 0, [7] = 0, [8] = 0 }, ratio = 0.1,
-        other = { melee = 0, ranged = 0, spell = 0 }, secret = false }
+    M.combat = { rating = { [6] = 0, [7] = 0, [8] = 0, [9] = 0, [10] = 0, [11] = 0, [24] = 0 }, ratio = 0.1,
+        other = { melee = 0, ranged = 0, spell = 0 }, expertise = nil, secret = false }
+    -- What one point of each primary stat (1-5) converts to, like the game's
+    -- converters: 1 AP per Str/Agi, 2 ranged AP per Agi, 1% crit per 20 Agi
+    -- (as a fraction), 1% spell crit per 60 Int.
+    M.convert = { ap = { [1] = 1, [2] = 1 }, rap = { [2] = 2 }, crit = { [2] = 1 / 2000 },
+        spellCrit = { [4] = 1 / 6000 } }
     M.inCombat = false
     -- The character sheet (talents included); nil = the game gives nothing.
     M.sheet = nil
@@ -234,10 +239,16 @@ function M.install(G)
     G.UnitArmor = sheet(function(s) return s.armor, s.armor, s.armor end)
     -- Converters: 1% crit per 20 Agility (as a fraction, like the game),
     -- 1 attack power per Agility, 2 ranged attack power per Agility.
-    G.GetCritChanceFromStat = function(stat, v) return stat == 2 and v / 2000 or 0 end
-    G.GetSpellCritChanceFromStat = function(stat, v) return stat == 4 and v / 6000 or 0 end
-    G.GetAttackPowerForStat = function(stat, v) return (stat == 1 or stat == 2) and v or 0 end
-    G.GetRangedAttackPowerForStat = function(stat, v) return stat == 2 and 2 * v or 0 end
+    G.GetCritChanceFromStat = function(stat, v) return (M.convert.crit[stat] or 0) * v end
+    G.GetSpellCritChanceFromStat = function(stat, v) return (M.convert.spellCrit[stat] or 0) * v end
+    G.GetAttackPowerForStat = function(stat, v) return (M.convert.ap[stat] or 0) * v end
+    G.GetRangedAttackPowerForStat = function(stat, v) return (M.convert.rap[stat] or 0) * v end
+    G.CR_EXPERTISE = 24
+    G.GetExpertise = function()
+        local e = M.combat.expertise
+        if e == nil then return nil end
+        return e, e, 0
+    end
     G.Settings = {
         VarType = { Boolean = "boolean" },
         RegisterVerticalLayoutCategory = function(name) return { name = name, GetID = function() return 7 end } end,

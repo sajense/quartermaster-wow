@@ -45,6 +45,7 @@ files["addon/Quartermaster"] = {
         "GetCritChance",
         "GetCritChanceFromStat",
         "GetCursorInfo",
+        "GetExpertise",
         "GetHitModifier",
         "GetInventoryItemID",
         "GetInventoryItemLink",
