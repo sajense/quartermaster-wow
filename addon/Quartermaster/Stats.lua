@@ -59,10 +59,14 @@ function Stats:Totals(key)
     return now, plan
 end
 
+-- The game's name for a stat, starting with a capital ("damage per
+-- second" -> "Damage per second").
 local function label(key)
     local text = _G[key]
-    if type(text) == "string" then return text end
-    return (key:gsub("^ITEM_MOD_", ""):gsub("_SHORT$", ""):gsub("_", " "):lower())
+    if type(text) ~= "string" then
+        text = key:gsub("^ITEM_MOD_", ""):gsub("_SHORT$", ""):gsub("_", " "):lower()
+    end
+    return (text:gsub("^%l", string.upper))
 end
 Stats.Label = label
 

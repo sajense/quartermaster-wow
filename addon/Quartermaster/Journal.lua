@@ -114,6 +114,143 @@ function Journal:Search(text, callback)
     C_Timer.After(POLL, poll)
 end
 
+-- --------------------------------------------------------------------------
+-- Reading the guide's loot tables
+-- --------------------------------------------------------------------------
+-- The name search only finds what you type. To show where every planned
+-- item drops, the guide's loot tables are read once in the background:
+-- each tier, each dungeon and raid, all of its loot (for every class),
+-- one instance per step, while the guide is closed. The guide's own
+-- choices (tier, class filter, slot filter) are put back afterwards.
+
+local WALK_STEP = 0.05
+local WALK_VERSION = 1
+
+-- Is the Adventure Guide there at all? (A game rule can turn it off.)
+function Journal:Enabled()
+    if not (EJ_GetNumTiers and EJ_SelectTier and EJ_GetInstanceByIndex and EJ_SelectInstance
+        and EJ_GetNumLoot and C_EncounterJournal and C_EncounterJournal.GetLootInfoByIndex) then
+        return false, "no Adventure Guide in this client"
+    end
+    if GameRulesUtil and GameRulesUtil.EJIsDisabled and GameRulesUtil.EJIsDisabled() then
+        return false, "the Adventure Guide is turned off in this game mode"
+    end
+    if (EJ_GetNumTiers() or 0) == 0 then return false, "the Adventure Guide has no content" end
+    return true
+end
+
+-- All instances, as { tier, raid, index } jobs.
+local function instanceJobs()
+    local jobs = {}
+    for tier = 1, EJ_GetNumTiers() do
+        EJ_SelectTier(tier)
+        for _, raid in ipairs({ false, true }) do
+            local i = 1
+            while EJ_GetInstanceByIndex(i, raid) do
+                jobs[#jobs + 1] = { tier = tier, raid = raid, index = i }
+                i = i + 1
+            end
+        end
+    end
+    return jobs
+end
+
+-- Read one instance's loot. Returns how many items it has.
+local function readInstance(job, walk)
+    EJ_SelectTier(job.tier)
+    local instanceID, instanceName = EJ_GetInstanceByIndex(job.index, job.raid)
+    if not instanceID then return 0 end
+    EJ_SelectInstance(instanceID)
+    local found, results = 0, {}
+    local function add(itemID, encounterID)
+        if not itemID then return end
+        local boss = encounterID and nameOf(EJ_GetEncounterInfo, encounterID)
+        results[#results + 1] = { itemID = itemID, drops = { { instance = instanceName, boss = boss } } }
+        found = found + 1
+    end
+    -- Boss by boss, so each item knows its boss.
+    local e = 1
+    while true do
+        local _, _, encounterID = EJ_GetEncounterInfoByIndex(e, instanceID)
+        if not encounterID then break end
+        EJ_SelectEncounter(encounterID)
+        for i = 1, EJ_GetNumLoot() or 0 do
+            local info = C_EncounterJournal.GetLootInfoByIndex(i)
+            if info then add(info.itemID, info.encounterID or encounterID) end
+        end
+        e = e + 1
+    end
+    Journal:Learn(results)
+    walk.instances = walk.instances + 1
+    walk.items = walk.items + found
+    return found
+end
+
+function Journal:WalkDone()
+    local w = QM.db.journalWalk
+    return w and w.done and w.build == select(2, GetBuildInfo()) and w.version == WALK_VERSION
+end
+
+function Journal:Walk()
+    if self.walking or self:WalkDone() then return end
+    local ok, why = self:Enabled()
+    if not ok then
+        QM.db.journalWalk = { why = why }
+        return
+    end
+    self.walking = true
+    local walk = { instances = 0, items = 0, build = select(2, GetBuildInfo()), version = WALK_VERSION }
+    local jobs, n
+    local saved
+    local function save()
+        saved = {
+            tier = EJ_GetCurrentTier and EJ_GetCurrentTier(),
+            class = EJ_GetLootFilter and { EJ_GetLootFilter() },
+            slot = C_EncounterJournal.GetSlotFilter and C_EncounterJournal.GetSlotFilter(),
+        }
+        if EJ_SetLootFilter then EJ_SetLootFilter(0, 0) end           -- every class
+        if C_EncounterJournal.ResetSlotFilter then C_EncounterJournal.ResetSlotFilter() end
+    end
+    local function restore()
+        if saved.class and EJ_SetLootFilter then EJ_SetLootFilter(saved.class[1] or 0, saved.class[2] or 0) end
+        if saved.slot and C_EncounterJournal.SetSlotFilter then C_EncounterJournal.SetSlotFilter(saved.slot) end
+        if saved.tier then EJ_SelectTier(saved.tier) end
+    end
+    local function step()
+        if self:GuideOpen() or InCombatLockdown() then
+            return C_Timer.After(1, step)        -- try again later
+        end
+        save()
+        if not jobs then jobs, n = instanceJobs(), 1 end
+        if jobs[n] then
+            readInstance(jobs[n], walk)
+            n = n + 1
+        end
+        restore()
+        if jobs[n] then return C_Timer.After(WALK_STEP, step) end
+        walk.done = true
+        QM.db.journalWalk = walk
+        self.walking = false
+        QM:Fire("SOURCES_CHANGED")
+    end
+    C_Timer.After(WALK_STEP, step)
+end
+
+-- What the walk found, for /qm sources.
+function Journal:WalkStatus()
+    local w = QM.db.journalWalk or {}
+    if self.walking then return "reading the Adventure Guide's loot tables..." end
+    if w.why then return "Adventure Guide not read: " .. w.why end
+    if w.done then
+        return string.format("Adventure Guide: %d dungeons and raids, %d drops read", w.instances or 0, w.items or 0)
+    end
+    return "Adventure Guide not read yet"
+end
+
 function Journal:OnLoad()
     QM.db.drops = QM.db.drops or {}
+end
+
+function Journal:OnLogin()
+    C_Timer.After(5, function() self:Walk() end)
 end

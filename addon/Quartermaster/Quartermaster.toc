@@ -21,6 +21,7 @@ Wishlist.lua
 Alts.lua
 Index.lua
 Journal.lua
+Learn.lua
 Search.lua
 Sources.lua
 Compare.lua
@@ -31,6 +32,7 @@ Farm.lua
 Tooltip.lua
 Share.lua
 Choice.lua
+Usable.lua
 Window.lua
 Options.lua
 Commands.lua

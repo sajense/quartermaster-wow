@@ -272,11 +272,11 @@ end
 function Hit:ExpertiseLine(key)
     local x = self:Expertise(key)
     if not x then return nil end
-    local line = string.format("Expertise %s now, %s with this plan", pct(x.now), pct(x.plan))
+    local line = string.format("Expertise %s → %s planned", pct(x.now), pct(x.plan))
     if x.short then
-        line = line .. string.format(" · |cffff8040%s short of %s (dodge)|r", pct(x.short), pct(x.dodge))
+        line = line .. string.format(" · |cffff8040%s to go (dodge %s)|r", pct(x.short), pct(x.dodge))
     else
-        line = line .. string.format(" · |cff20ff20dodge cap %s reached|r", pct(x.dodge))
+        line = line .. string.format(" · |cff20ff20dodge %s reached|r", pct(x.dodge))
     end
     return line, x
 end
@@ -298,9 +298,9 @@ function Hit:Line(key)
     if not s then
         return "Hit: not measured yet; log in on " .. QM:ShortName(key) .. " once (out of combat)", nil
     end
-    local line = string.format("%s %s now, %s with this plan", s.label, pct(s.now), pct(s.plan))
+    local line = string.format("%s %s → %s planned", s.label, pct(s.now), pct(s.plan))
     if s.short then
-        line = line .. string.format(" · |cffff8040%s short of %s|r", pct(s.short), pct(s.target))
+        line = line .. string.format(" · |cffff8040%s to go (target %s)|r", pct(s.short), pct(s.target))
     elseif s.over then
         line = line .. string.format(" · |cff20ff20target %s reached|r", pct(s.target))
     end

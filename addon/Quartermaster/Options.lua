@@ -39,8 +39,8 @@ function O:Build()
     checkbox("TALENTS", "includeTalents", "Include talents, race and buffs in stats",
         "On: the Stats tab shows your character sheet (talents, race and buffs included), "
         .. "and plans add the gear change on top. Off: item stats only, and hit from gear only.")
-    checkbox("TOOLTIP", "tooltip", "Wanted-by lines on item tooltips",
-        "\"Wanted by Tank: Back, BiS\" on items any of your characters has in a plan.")
+    checkbox("TOOLTIP", "tooltip", "Planned-by lines on item tooltips",
+        "\"Planned by Tank: Back\" on items any of your characters has in a plan.")
     checkbox("TOOLTIP_SELF", "tooltipSelf", "Include your own character in those lines")
     checkbox("SLOT_ONLY", "searchSlotOnly", "Search only the selected slot",
         "Same as the \"This slot\" box by the search field.")
