@@ -439,7 +439,8 @@ function W:DrawSlots()
     end
     local total, done, pct = QM.Wishlist:Progress(self.key)
     f.who:SetText(self:CharLabel(self.key))
-    f.progress:SetText(total > 0 and string.format("%d of %d BiS farmed · %d%%", done, total, pct) or "No BiS chosen yet")
+    f.progress:SetText(total > 0 and string.format("%d of %d BiS farmed · %d%%", done, total, pct)
+        or "No BiS chosen yet")
     f.bar:SetValue(total > 0 and done / total or 0)
 end
 
@@ -587,7 +588,8 @@ function W:Refresh()
         self.items = self:AltsItems()
         f.heading:SetText("Gear to pass between characters")
         f.info:SetText(#self.items == 0 and "Nothing to pass on: no unbound (BoE) gear that another character wants."
-            or "Unbound gear only (BoE not yet equipped). Mail works on the same realm and faction; otherwise only the Warband bank, if your account has one.")
+            or "Unbound gear only (BoE not yet equipped). Mail works on the same realm and faction; "
+                .. "otherwise only the Warband bank, if your account has one.")
     else
         self.items = self:SlotItems()
         f.heading:SetText(slotName)
