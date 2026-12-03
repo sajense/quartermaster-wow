@@ -14,6 +14,7 @@ local function noop() end
 function M.reset()
     M.events = {}           -- frames listening, by event
     M.timers = {}
+    M.uncached, M.loadRequests = {}, {}
     M.printed = {}
     -- Forever: first name + surname (UnitFullName's second value), no realms.
     M.player = { name = "Huntress", surname = "Stormwind", realm = "Normal", class = "HUNTER", level = 60,
@@ -183,6 +184,7 @@ function M.runTimers()
     for _ = 1, 1000 do
         local t = table.remove(M.timers, 1)
         if not t then return end
+        M.now = (M.now or 0) + 0.1           -- each timer is about a step later
         t()
     end
     error("timers never settled")
@@ -304,6 +306,9 @@ function M.install(G)
                 0, 0, 4, 0, it.bind or 2, 0, it.setID, false
         end,
         GetItemSetInfo = function(setID) return M.sets[setID] end,
+        -- M.uncached[id]: the server must send it first (RequestLoadItemDataByID).
+        IsItemDataCachedByID = function(id) return not M.uncached[id] end,
+        RequestLoadItemDataByID = function(id) M.loadRequests[#M.loadRequests + 1] = id end,
         IsEquippableItem = function(id)
             local it = M.items[id]
             return it ~= nil and it.equipLoc ~= nil and it.equipLoc ~= ""
@@ -321,10 +326,13 @@ function M.install(G)
     G.ITEM_MOD_AGILITY_SHORT = "Agility"
     G.ITEM_MOD_STAMINA_SHORT = "Stamina"
     G.C_Timer = { After = function(_, fn) table.insert(M.timers, fn) end }
+    G.GetBuildInfo = function() return "1.60.1", M.build or "71139", "Dec 1 2026", 16001 end
+    G.GetTime = function() return M.now or 0 end
 
     G.EncounterJournal = { IsShown = function() return M.guideOpen end }
     G.EJ_SetSearch = function(text) M.search = { text = text:lower(), polls = 0 } end
     G.EJ_ClearSearch = function() M.search = nil end
+    G.EJ_GetSearchSize = function() return M.searchSize or 500 end
     G.EJ_IsSearchFinished = function()
         M.search.polls = M.search.polls + 1
         return M.search.polls >= M.searchPolls

@@ -1,9 +1,10 @@
 -- Quartermaster: finding items by name, link or ID.
 --
--- Three layers, merged (see docs/plan.md):
+-- Layers, merged (see docs/plan.md):
 --   1. an item link or ID: exact, any item
---   2. the bundled item index (Data/Items.lua): every equippable item by
---      name, including quest rewards, vendor and crafted gear
+--   2. item names by name: the bundled index (Data/Items.lua, when it has
+--      been generated) and the index learned in game (Index.lua), covering
+--      quest rewards, vendor, crafted and world-drop gear
 --   3. the Adventure Guide search (Journal.lua): boss drops with their source
 -- Layers 1 and 2 answer at once; 3 arrives a moment later.
 
@@ -35,13 +36,16 @@ end
 
 local FACTIONS = { [1] = "Horde", [2] = "Alliance" }
 
--- Bundled entry as a result: { itemID, name, equipLoc, quality, itemLevel,
+-- Known entry as a result: { itemID, name, equipLoc, quality, itemLevel,
 -- reqLevel, classMask, faction ("Horde" / "Alliance" for one-faction items) }.
+-- The bundled index wins (it knows class and faction); the learned one
+-- stores equipLoc as a string.
 function Search:Entry(itemID)
-    local e = index()[itemID]
+    local e = index()[itemID] or QM.Index:Items()[itemID]
     if not e then return nil end
     return {
-        itemID = itemID, name = e[1], equipLoc = QM.Slots.invTypeToEquipLoc[e[2]],
+        itemID = itemID, name = e[1],
+        equipLoc = type(e[2]) == "string" and e[2] or QM.Slots.invTypeToEquipLoc[e[2]],
         quality = e[3], itemLevel = e[4], reqLevel = e[5], classMask = e[6], faction = FACTIONS[e[7]],
     }
 end
@@ -84,8 +88,10 @@ function Search:Local(text, opts)
     for w in (text or ""):lower():gmatch("%S+") do words[#words + 1] = w end
     if #words == 0 then return {} end
     local whole = table.concat(words, " ")
-    local out = {}
-    for id, name in pairs(lowerNames()) do
+    local out, seen = {}, {}
+    local function test(id, name)
+        if seen[id] then return end
+        seen[id] = true
         local hit = true
         for _, w in ipairs(words) do
             if not name:find(w, 1, true) then hit = false break end
@@ -98,6 +104,8 @@ function Search:Local(text, opts)
             end
         end
     end
+    for id, name in pairs(lowerNames()) do test(id, name) end
+    for id, name in pairs(QM.Index.lowered) do test(id, name) end
     table.sort(out, function(a, b)
         if a.prefix ~= b.prefix then return a.prefix end
         if (a.quality or 0) ~= (b.quality or 0) then return (a.quality or 0) > (b.quality or 0) end

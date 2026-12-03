@@ -81,6 +81,7 @@ local function boot(savedDB, setup)
         chunk("Quartermaster", ns)
     end
     _G.QuartermasterItems = INDEX
+    ns.Index.MAX_ID = 1000               -- the test items' IDs are all below this
     wow.fire("ADDON_LOADED", "Quartermaster")
     wow.fire("PLAYER_LOGIN")
     return ns
@@ -629,7 +630,7 @@ tests["window: search fills the list; click adds the pick, right-click a backup"
     wow.journalNames.encounters[10] = "Tendris"
     slash("")
     wow.click(slotButton(1))
-    typeSearch("cap")
+    typeSearch("old cap")
     assert(win().heading.text == "1 found for Head", win().heading.text)
     wow.click(row(1))
     assert(QM.Wishlist:Get(QM.me, 1)[1] == 102)
@@ -1240,6 +1241,82 @@ tests["options page, window checkbox and /qm talents share one setting"] = funct
     wow.openedSettings = nil
     _G.Quartermaster_OnCompartmentClick(nil, "RightButton")
     assert(wow.openedSettings == 7)
+end
+
+-- Item names learned in game ---------------------------------------------------
+
+tests["index: learns gear names in the background, including from the server"] = function()
+    local QM = boot(nil, function()
+        wow.uncached[140] = true                -- not in the client's cache yet
+        wow.items[900] = { name = "Gloves of the Future", equipLoc = "INVTYPE_HAND", quality = 4 }
+    end)
+    for _ = 1, 5 do table.remove(wow.timers, 1)() end
+    local known = QM.Index:Items()
+    assert(known[102] and known[102][1] == "Old Cap" and known[102][2] == "INVTYPE_HEAD")
+    assert(known[140] == nil and wow.loadRequests[1] == 140, "asked the server for it")
+    assert(not QM.Index:Done(), "waiting for the server")
+    wow.fire("ITEM_DATA_LOAD_RESULT", 140, true)
+    wow.runTimers()
+    assert(QM.Index:Items()[140][1] == "Eagle Eye Cap")
+    assert(QM.Index:Done())
+    local found = QM.Search:Local("eagle eye", {})
+    assert(#found == 1 and found[1].itemID == 140 and found[1].equipLoc == "INVTYPE_HEAD")
+    assert(QM.Search:Local("cap", { slotID = 1 })[1].itemID == 140, "slot filter works on learned items")
+end
+
+tests["index: leaves out gear above the level cap"] = function()
+    local QM = boot()
+    wow.items[900] = { name = "Gloves of the Future", equipLoc = "INVTYPE_HAND", quality = 4 }
+    local info = _G.C_Item.GetItemInfo
+    _G.C_Item.GetItemInfo = function(id)
+        local name, link, quality, ilvl, req, t, st, stack, loc = info(id)
+        if id == 900 then req = 70 end
+        return name, link, quality, ilvl, req, t, st, stack, loc
+    end
+    wow.runTimers()
+    assert(QM.Index:Items()[900] == nil and QM.Index:Items()[102] ~= nil)
+end
+
+tests["index: kept for the account; a game update looks again"] = function()
+    local QM = boot()
+    wow.runTimers()
+    local db = QM.db
+    assert(db.index.cursor == 1000 and db.index.count > 0)
+    QM = boot(db)
+    assert(QM.Index:Done() and QM.Search:Local("eagle", {})[1], "known straight away")
+    QM = boot(db, function() wow.build = "71500" end)
+    assert(db.index.cursor == 0 and QM.Search:Local("eagle", {})[1], "rescans, keeps names")
+end
+
+tests["index: an item the server never sends is given up on"] = function()
+    local QM = boot(nil, function() wow.uncached[140] = true end)
+    wow.runTimers()
+    assert(QM.Index:Done() and QM.Index:Items()[140] == nil)
+end
+
+tests["window: search shows how far item names are learned"] = function()
+    local QM = boot()
+    slash("")
+    wow.click(slotButton(1))
+    QM.db.index.cursor = 250
+    QM.Index.MAX_ID = 1000
+    local text = QM.Window:SearchInfo()
+    assert(text:find("Learning item names: 25%", 1, true), text)
+    QM.db.index.cursor = 1000
+    assert(QM.Window:SearchInfo() == "")
+end
+
+tests["journal: waits for the search to start before reading it"] = function()
+    local QM = boot(nil, function() wow.searchSize = 0 end)
+    wow.journal = { { id = 101, instanceID = 1, encounterID = 10 } }
+    local got
+    QM.Journal:Search("helm", function(r) got = r end)
+    assert(got == nil, "nothing read in the same frame")
+    for _ = 1, 3 do table.remove(wow.timers, 1)() end
+    assert(got == nil, "guide data still loading")
+    wow.searchSize = 500
+    wow.runTimers()
+    assert(got and got[1].itemID == 101)
 end
 
 -- WoW Forever consensus: caps, units, conversions, weapon, expertise ------------

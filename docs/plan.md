@@ -50,6 +50,13 @@ mostly don't apply here. Stuff is scanned out of combat anyway.
    it carries Forever; otherwise extracted from the client's CASC with a
    DB2 tool). Run by a workflow, like `api-watch`, so it follows new
    builds.
+   Until there is such an export, the add-on learns the index in game
+   (Index.lua): GetItemInfoInstant finds the gear IDs locally, the names
+   are loaded from the server ~40 at a time (paused in combat), items above
+   level 60 are left out, and the result is saved for the account. The
+   first in-game test found nothing at all, because the bundled index was
+   still empty and the Adventure Guide search was read in the same frame it
+   was started (it reports "finished" for the previous, cleared search).
 
 Results are merged and filtered by slot and by "can my class use it"
 (off by default, since lists are class-neutral).

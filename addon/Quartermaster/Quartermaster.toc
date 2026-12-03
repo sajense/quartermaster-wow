@@ -19,6 +19,7 @@ Inventory.lua
 Plans.lua
 Wishlist.lua
 Alts.lua
+Index.lua
 Journal.lua
 Search.lua
 Sources.lua
