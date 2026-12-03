@@ -15,7 +15,7 @@ import {
   toaster,
 } from "@decky/api";
 import { useEffect, useState } from "react";
-import { FaChartBar } from "react-icons/fa";
+import { BreastplateIcon } from "./icon";
 
 interface Release {
   version: string;
@@ -339,7 +339,7 @@ export default definePlugin(() => {
     name: "Quartermaster",
     titleView: <div className={staticClasses.Title}>Quartermaster</div>,
     content: <Content />,
-    icon: <FaChartBar />,
+    icon: <BreastplateIcon />,
     onDismount() {
       clearTimeout(startupTimer);
       removeEventListener("quartermaster_updated", listener);
