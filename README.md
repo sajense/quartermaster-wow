@@ -79,6 +79,9 @@ slots.
   items Quartermaster can send to your other characters.
 - **Soulbound:** bound to one character for good. Quartermaster reads the
   game's own "bound" flag, so it never suggests passing on a soulbound item.
+- **Faction items:** some rewards are one faction's (Darkspear Raiders for
+  Horde, Theramore Expeditionary Force for Alliance, faction quest
+  rewards). Search only offers a character its own faction's items.
 - **Ruleset:** Forever has no realms; each character picks a ruleset
   (Normal, PvP, Roleplaying). Mail between your characters needs the same
   ruleset and faction.

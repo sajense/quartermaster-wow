@@ -33,6 +33,9 @@ function Wishlist:Add(key, itemID, slotID, asBackup)
     if not itemID then return nil, "no item" end
     local fits = QM.Slots:ForItem(itemID)
     if not fits then return nil, "not gear" end
+    local c = QM.db.chars[key]
+    local ok, only = QM.Search:FactionCanUse(itemID, c and c.faction)
+    if not ok then return nil, only .. " only" end
     slotID = slotID or self:DefaultSlot(key, itemID)
     if not indexOf(fits, slotID) then
         return nil, "doesn't go in " .. QM.Slots:Name(slotID)

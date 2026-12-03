@@ -31,6 +31,8 @@ local ITEMS = {
     [108] = { name = "Blackhand's Breadth", equipLoc = "INVTYPE_TRINKET", quality = 3 },
     [109] = { name = "Linen Cloth", equipLoc = "" },
     [110] = { name = "Black Baron's Belt", equipLoc = "INVTYPE_WAIST", quality = 2 },
+    [113] = { name = "Darkspear Epaulets", equipLoc = "INVTYPE_SHOULDER", quality = 4 },
+    [114] = { name = "Theramore Epaulets", equipLoc = "INVTYPE_SHOULDER", quality = 4 },
     [111] = { name = "Libram of Fervor", equipLoc = "INVTYPE_RELIC", quality = 3 },
     [112] = { name = "Skul's Ghastly Touch", equipLoc = "INVTYPE_RANGEDRIGHT", quality = 3 },
 }
@@ -42,6 +44,8 @@ local INDEX = {
     [105] = { "Cape of the Black Baron", 16, 3, 63, 58, 0 },
     [110] = { "Black Baron's Belt", 6, 2, 50, 45, 1 },       -- warriors only
     [106] = { "Robe of the Void", 20, 3, 60, 55, 256 },      -- warlocks only (classID 9)
+    [113] = { "Darkspear Epaulets", 3, 4, 63, 60, 0, 1 },     -- Horde only
+    [114] = { "Theramore Epaulets", 3, 4, 63, 60, 0, 2 },     -- Alliance only
 }
 
 -- Load the add-on fresh, as a new game session would. savedDB simulates
@@ -953,6 +957,23 @@ tests["commands: plans, plan, stats"] = function()
     has(printed(), "no plan 9")
     slash("stats")
     has(printed(), "Agility: 5 -> 20 (+15)")
+end
+
+tests["faction: Alliance characters don't get Horde-only items"] = function()
+    local QM = boot()                               -- Huntress is Alliance
+    local names = {}
+    for _, r in ipairs(QM.Search:Local("epaulets", { faction = "Alliance" })) do names[#names + 1] = r.name end
+    assert(#names == 1 and names[1] == "Theramore Epaulets")
+    assert(#QM.Search:Local("epaulets") == 2, "no faction given: both")
+    local slot, why = QM.Wishlist:Add(QM.me, 113)
+    assert(not slot and why == "Horde only")
+    assert(QM.Wishlist:Add(QM.me, 114) == 3)
+    slash("")
+    wow.click(slotButton(3))
+    typeSearch("epaulets")
+    assert(#shownRows() == 1 and row(1).name.text == "Theramore Epaulets")
+    QM = relog(QM, { name = "Grunt", faction = "Horde" })
+    assert(QM.Wishlist:Add(QM.me, 113) == 3)
 end
 
 -- Forever specifics -----------------------------------------------------------

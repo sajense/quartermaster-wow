@@ -71,6 +71,13 @@ per class *and* spec: one class can want different items per spec.
   differ from Classic lists: e.g. Marksmanship Hunter's Forever list has
   Black Dragonscale Helm, Mark of Fordring, Darkspear Epaulets (Darkspear
   Raiders exalted) and Heart of Wyrmthalak.
+- **Faction matters.** Some list items are one faction's: Darkspear
+  Raiders (Horde) and Theramore Expeditionary Force (Alliance) are the two
+  sides of the new Darkspear Islands battleground, with mirrored rewards
+  (Darkspear Epaulets / Theramore Epaulets). Tier 0.5 and other quests
+  have faction givers or versions (Deliana in Ironforge / Mokvar in
+  Orgrimmar; General Drakkisath's Demise / For The Horde!). Guides often
+  list the Horde version.
 - **Slots:** Forever's character sheet keeps Classic's ranged slot (bows,
   guns, crossbows, wands, thrown, and relics: librams, idols, totems) and
   an ammo slot.
@@ -81,6 +88,8 @@ per class *and* spec: one class can want different items per spec.
 ## What this means for Quartermaster
 
 Done:
+- Faction-only items: the bundled index carries the item data's faction
+  flag; search hides the other faction's items and they can't be added.
 - Ranged slot (18) with relics; 17 slots.
 - Characters keyed by first name + surname, not realm; names shown with
   the surname when two share a first name.
@@ -119,6 +128,7 @@ Worth doing:
 - [Marksmanship Hunter gear](https://www.icy-veins.com/wow-forever/marksmanship-hunter-ranged-dps-pve-gear-best-in-slot)
 - [Beta update notes, October 8](https://www.icy-veins.com/wow-forever/news/class-and-item-tuning-many-fixes-new-dungeon-xp-buffs-wow-forever-beta-update-notes-october-8th/)
 - [Weapon skill in Forever (Warcraft Tavern)](https://www.warcrafttavern.com/forever/news/weapon-skills-in-world-of-warcraft-forever/)
+- [Darkspear Islands reputation (Conquest Capped)](https://conquestcapped.com/guides/wow-forever/wow-forever-darkspear-islands-reputation/)
 - [Bank alt and mail (guided.news)](https://guided.news/en/guides/wow-forever-bank-alt-mail-auction-house-best-city/)
 - Forever's UI source (`forever` branch of Gethe/wow-ui-source): ranged and
   ammo slots in `PaperDollFrame.xml`, surnames in `NameUtil.lua`.

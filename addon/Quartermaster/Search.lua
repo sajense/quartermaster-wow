@@ -21,14 +21,26 @@ end
 
 local function index() return _G.QuartermasterItems or {} end
 
--- Bundled entry as a result: { itemID, name, equipLoc, quality, itemLevel, reqLevel }.
+local FACTIONS = { [1] = "Horde", [2] = "Alliance" }
+
+-- Bundled entry as a result: { itemID, name, equipLoc, quality, itemLevel,
+-- reqLevel, classMask, faction ("Horde" / "Alliance" for one-faction items) }.
 function Search:Entry(itemID)
     local e = index()[itemID]
     if not e then return nil end
     return {
         itemID = itemID, name = e[1], equipLoc = QM.Slots.invTypeToEquipLoc[e[2]],
-        quality = e[3], itemLevel = e[4], reqLevel = e[5], classMask = e[6],
+        quality = e[3], itemLevel = e[4], reqLevel = e[5], classMask = e[6], faction = FACTIONS[e[7]],
     }
+end
+
+-- Can a character of this faction get it? Items only one faction can have
+-- (Darkspear Raiders vs Theramore Expeditionary Force rewards, faction quest
+-- rewards) are marked in the game's item data. Unknown items pass.
+function Search:FactionCanUse(itemID, faction)
+    local e = index()[itemID]
+    local only = e and FACTIONS[e[7]]
+    return not only or not faction or only == faction, only
 end
 
 -- Can a class (classID 1-13) use it, by the item's class restriction.
@@ -47,6 +59,7 @@ local function matches(entry, opts)
         if not ok then return false end
     end
     if opts.classID and not Search:ClassCanUse(entry, opts.classID) then return false end
+    if opts.faction and entry.faction and entry.faction ~= opts.faction then return false end
     if opts.minQuality and (entry.quality or 0) < opts.minQuality then return false end
     return true
 end

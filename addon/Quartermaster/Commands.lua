@@ -91,7 +91,7 @@ end
 commands.search = function(arg)
     if not arg or #arg < 2 then QM:Print("usage: /qm search <name>") return end
     local shown = {}
-    QM.Search:Run(arg, nil, function(results, done, note)
+    QM.Search:Run(arg, { faction = QM:Char().faction }, function(results, done, note)
         for _, r in ipairs(results) do
             if not shown[r.itemID] then
                 shown[r.itemID] = true

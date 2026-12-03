@@ -620,7 +620,8 @@ function W:RunSearch()
     self.tab = 1
     self.offset = 0
     self.searchNote = nil
-    local opts = { slotID = QM.db.settings.searchSlotOnly and self.slotID or nil }
+    local c = QM.db.chars[self.key]
+    local opts = { slotID = QM.db.settings.searchSlotOnly and self.slotID or nil, faction = c and c.faction }
     self.searchGen = (self.searchGen or 0) + 1
     local gen = self.searchGen
     self.results = {}
