@@ -996,7 +996,7 @@ end
 function W:ShowPlace(place)
     local ok, why = QM.Map:Show(place)
     if ok then
-        QM:Print("map pin: %s. Open your map to see it; the game shows the way.", place[4])
+        QM:Print(why and "map pin: %s" or "map pin: %s. Open your map to see it; the game shows the way.", place[4])
     else
         QM:Print("can't show it on the map: %s", why)
     end

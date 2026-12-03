@@ -1663,7 +1663,13 @@ tests["map: dungeon entrances and places seen in game; the game's own map pin"] 
     local button = wow.named.QuartermasterShowOnMap
     assert(button.shown)
     wow.click(button)
-    assert(pin[1] == 1415 and tracked == true and opened == nil, "pin and track, but don't open the map")
+    assert(pin[1] == 1415 and tracked == true and opened == 1415, "pin, track, open the map")
+    _G.InputUtil = { IsGamepadUIEnabled = function() return true end }
+    opened = nil
+    wow.click(button)
+    assert(opened == nil, "gamepad mode: the player opens the map")
+    has(printed(), "Open your map to see it")
+    _G.InputUtil = nil
     has(printed(), "map pin: Deadmines (entrance)")
     wow.click(slotButton(7))
     assert(not button.shown, "nothing planned there")

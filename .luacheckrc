@@ -98,6 +98,7 @@ files["addon/Quartermaster"] = {
         "IsModifierKeyDown",
         "issecretvalue",
         "ModelSceneUtil",
+        "OpenWorldMap",
         "PanelTemplates_SetNumTabs",
         "PanelTemplates_SetTab",
         "PlaySound",

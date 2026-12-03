@@ -7,10 +7,10 @@
 --   vendors, quest givers and creatures seen in game: where you stood when
 --     you saw them (Learn.lua stores it with the source)
 -- "Show on map" sets the game's own map pin (user waypoint) and tracks it
--- so the game shows the way. It doesn't open the world map itself: an
--- add-on opening it taints the map, and in gamepad mode the game then
--- blocks its own map actions ("Quartermaster has been blocked from an
--- action only available to the Blizzard UI"). You open the map yourself.
+-- so the game shows the way, then opens the world map there, like other
+-- add-ons do. Not in gamepad mode: there an add-on opening the map gets
+-- the game's own map actions blocked ("Quartermaster has been blocked
+-- from an action only available to the Blizzard UI"), so you open it.
 
 local _, QM = ...
 local Map = QM:RegisterModule("Map", {})
@@ -67,7 +67,12 @@ function Map:For(itemID)
     return nil
 end
 
--- Pin it on the map and track it. Returns ok, why.
+local function gamepad()
+    return InputUtil and InputUtil.IsGamepadUIEnabled and InputUtil.IsGamepadUIEnabled() or false
+end
+
+-- Pin it on the map, track it, open the map (mouse and keyboard only).
+-- Returns ok, opened (or false, why).
 function Map:Show(place)
     if not place then return false, "no place on the map known for this source" end
     local mapID, x, y = place[1], place[2], place[3]
@@ -77,5 +82,9 @@ function Map:Show(place)
     end
     C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(mapID, x, y))
     if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
-    return true
+    if OpenWorldMap and not gamepad() and not InCombatLockdown() then
+        OpenWorldMap(mapID)
+        return true, true
+    end
+    return true, false
 end
