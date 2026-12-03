@@ -56,6 +56,13 @@ function Sources:Entries(itemID)
     return out
 end
 
+-- One entry as text ("Drop: Edwin VanCleef, The Deadmines").
+function Sources:Text(e)
+    local f = FORMAT[e[1]]
+    local l = f and f(e)
+    return l and l.text or nil
+end
+
 -- { { kind, text }, ... } for tooltips and the window, empty when nothing
 -- is known.
 function Sources:Get(itemID)

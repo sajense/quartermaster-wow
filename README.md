@@ -84,6 +84,15 @@ slots.
   vendor's gear, a quest's rewards, what you loot from a creature. Shared
   by all your characters; plus your own notes. `/qm sources` shows what's
   been learned. Gathered into a farm list.
+- **On the map:** "Show on map" in the slot view (and `/qm map <item>`, or a
+  Farm group) sets the game's own map pin on the source and shows the way:
+  the dungeon's entrance for drops (from the game's map), or where you saw
+  the vendor, quest giver or creature.
+- **Right-click a slot on the game's character page** to open Quartermaster
+  on that slot; the slot's tooltip shows what's planned there.
+- **Toast when you get a planned item** (looted, bought, from the mail),
+  for you or for an alt ("For Tank: Back. Send it on."). Click it to open
+  that slot.
 - **Can I use it?** For the character you're logged in as, the game says
   (weapon skills not learned yet included); for others, the class's armor
   and weapon types. Too low a level isn't "can't use": it shows the level.
@@ -134,6 +143,7 @@ slots.
 | `/qm search <name>` | find items, with where they drop |
 | `/qm where <item>` | where to get it |
 | `/qm sources` | what has been learned about where gear comes from |
+| `/qm map <item>` | its source on the map (dungeon entrance, vendor, quest giver) |
 | `/qm note <item> <text>` | your own source note |
 | `/qm compare <item>` | stat changes vs what you wear |
 | `/qm alts` | BoE gear to pass on, and gear waiting on your alts |

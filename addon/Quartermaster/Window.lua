@@ -624,6 +624,15 @@ function W:BuildSlotTab(f)
         b.key, b.slotID = nil, nil
     end)
     note:SetScript("OnEnterPressed", function(b) b:ClearFocus() end)
+    -- Where the planned item comes from, on the map.
+    local map = button(f, "QuartermasterShowOnMap", "Show on map", 120, function() W:ShowOnMap() end)
+    map:SetPoint("BOTTOMLEFT", RIGHT_X + 6, 64)
+    map:SetScript("OnEnter", function(b)
+        local place = b.place
+        if place then textTooltip(b, "Show on map", place[4] .. "\nSets the game's map pin and shows the way.") end
+    end)
+    map:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    f.mapButton = map
     note:SetScript("OnEscapePressed", function(b)
         b.key, b.slotID = nil, nil      -- don't save
         b:ClearFocus()
@@ -979,6 +988,20 @@ function W:SearchInfo()
     return ""
 end
 
+function W:ShowPlace(place)
+    local ok, why = QM.Map:Show(place)
+    if ok then
+        QM:Print("map pin: %s", place[4])
+    else
+        QM:Print("can't show it on the map: %s", why)
+    end
+end
+
+function W:ShowOnMap()
+    local place = self.frame.mapButton.place
+    if place then self:ShowPlace(place) end
+end
+
 function W:MergeLearned()
     if not self.results or not self.searchOpts then return self:Refresh() end
     local have = {}
@@ -1127,8 +1150,10 @@ end
 function W:FarmItems()
     local items = {}
     for _, g in ipairs(QM.Farm:Groups(self.key)) do
+        local place = g.items[1] and QM.Map:For(g.items[1].itemID)
         items[#items + 1] = { header = g.title,
-            sub = #g.items == 1 and "1 item" or (#g.items .. " items") }
+            sub = (#g.items == 1 and "1 item" or (#g.items .. " items")) .. (place and " · click: show on map" or ""),
+            onClick = place and function() W:ShowPlace(place) end or nil }
         for _, it in ipairs(g.items) do
             items[#items + 1] = {
                 itemID = it.itemID, slotID = it.slotID,
@@ -1317,6 +1342,9 @@ function W:Refresh()
     f.search:SetShown(slotTab)
     f.slotOnly:SetShown(slotTab)
     f.noteLabel:SetShown(slotTab and not searching)
+    local planned = slotTab and not searching and QM.Wishlist:Get(self.key, self.slotID)[1]
+    f.mapButton.place = planned and QM.Map:For(planned) or nil
+    f.mapButton:SetShown(f.mapButton.place ~= nil)
     f.note:SetShown(slotTab and not searching)
     f.statHead:SetShown(statsTab)
     f.hit:SetShown(statsTab)

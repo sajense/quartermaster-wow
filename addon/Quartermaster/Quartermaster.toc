@@ -35,6 +35,9 @@ Tooltip.lua
 Share.lua
 Choice.lua
 Usable.lua
+Map.lua
+Toast.lua
+CharacterPage.lua
 Window.lua
 Options.lua
 Commands.lua

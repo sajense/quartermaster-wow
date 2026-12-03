@@ -45,6 +45,10 @@ function O:Build()
     checkbox("TOOLTIP_SELF", "tooltipSelf", "Include your own character in those lines")
     checkbox("SLOT_ONLY", "searchSlotOnly", "Search only the selected slot",
         "Same as the \"This slot\" box by the search field.")
+    checkbox("TOAST", "toast", "Toast when you get a planned item",
+        "When gear one of your characters planned lands in your bags (looted, bought, from the mail).")
+    checkbox("SLOT_CLICK", "slotClick", "Right-click character page slots to plan them",
+        "Right-click a slot on the game's character page to open Quartermaster on that slot.")
 
     Settings.RegisterAddOnCategory(category)
 end

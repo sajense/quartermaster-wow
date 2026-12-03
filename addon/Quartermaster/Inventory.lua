@@ -56,9 +56,40 @@ function Inventory:ScanEquipped()
     QM:Fire("INVENTORY_CHANGED")
 end
 
+-- Bags rescanned: anything the character now owns more of than at the
+-- last bag scan (looted, bought, from the mail) is announced as
+-- ITEM_GAINED, itemID. Totals count worn, bags and bank, so equipping or
+-- taking off gear isn't gaining it. Not on the first scan of a session,
+-- and not while the bank is open (moving gear out of the bank isn't
+-- gaining it either).
 function Inventory:ScanBags()
     QM:Char().bags = scan(BAGS)
     QM:Fire("INVENTORY_CHANGED")
+    self:QueueGainCheck()
+end
+
+-- A moment after the bags change (so worn gear is rescanned too).
+function Inventory:QueueGainCheck()
+    if self.gainQueued then return end
+    self.gainQueued = true
+    C_Timer.After(0.5, function()
+        self.gainQueued = false
+        self:CheckGains()
+    end)
+end
+
+function Inventory:CheckGains()
+    local c = QM:Char()
+    local totals = {}
+    for id in pairs(c.bags or {}) do totals[id] = self:Count(QM.me, id) end
+    for _, id in pairs(c.equipped or {}) do totals[id] = self:Count(QM.me, id) end
+    for id in pairs(c.bank or {}) do totals[id] = self:Count(QM.me, id) end
+    local before = self.totals
+    self.totals = totals
+    if not before or self.bankOpen then return end
+    for id, n in pairs(totals) do
+        if n > (before[id] or 0) then QM:Fire("ITEM_GAINED", id) end
+    end
 end
 
 function Inventory:ScanBank()

@@ -1519,6 +1519,109 @@ tests["atlasloot: not installed, or changed beyond recognition: no errors"] = fu
     _G.AtlasLoot = nil
 end
 
+-- Right-click on the game's character page, toasts, map ------------------------
+
+tests["character page: right-click a slot opens Quartermaster on it; tooltip says so"] = function()
+    local QM = boot(nil, function()
+        _G.CharacterBackSlot = wow.widget("ItemButton", "CharacterBackSlot")
+        _G.IsModifierKeyDown = function() return false end
+    end)
+    QM.Wishlist:Add(QM.me, 105)
+    wow.runScript(_G.CharacterBackSlot, "OnClick", "LeftButton")
+    assert(win() == nil or not win().shown, "left-click is the game's")
+    wow.runScript(_G.CharacterBackSlot, "OnClick", "RightButton")
+    assert(win().shown and QM.Window.slotID == 15 and win().heading.text == "Back")
+    _G.GameTooltip:SetOwner()
+    _G.GameTooltip.IsShown = function() return true end
+    wow.runScript(_G.CharacterBackSlot, "OnEnter")
+    local text = table.concat(wow.tip.lines, "\n")
+    has(text, "Planned: ")
+    has(text, "Cape of the Black Baron")
+    has(text, "Right-click: plan this slot")
+    QM.db.settings.slotClick = false
+    win():Hide()
+    wow.runScript(_G.CharacterBackSlot, "OnClick", "RightButton")
+    assert(not win().shown, "setting off")
+    _G.CharacterBackSlot = nil
+end
+
+tests["toast: getting a planned item, for you or an alt; not when equipping"] = function()
+    local QM = boot(nil, function() wow.equipped[1] = 102 end)
+    QM.Wishlist:Add(QM.me, 101)
+    QM.Wishlist:Add(QM.me, 102, nil, true)
+    relog(QM, { name = "Tank" })
+    QM = relog(QM, { name = "Huntress" })
+    QM.Wishlist:Get("Tank-Stormwind", 15)              -- the tank has a plan too
+    wow.runTimers()                                    -- first bag scan of the session: no toast
+    local toast = wow.named.QuartermasterToast
+    assert(toast == nil or not toast.shown)
+    -- Loot the planned helm.
+    wow.bags[0] = { [1] = { itemID = 101 } }
+    wow.fire("BAG_UPDATE_DELAYED")
+    wow.runTimers()
+    toast = wow.named.QuartermasterToast
+    assert(toast and toast.name.text == "Backwood Helm")
+    has(toast.text.text, "Head, planned")
+    has(printed(), "Head, planned")
+    -- Take off the worn cap into the bags: not gained.
+    toast:Hide()
+    wow.equipped[1] = nil
+    wow.fire("PLAYER_EQUIPMENT_CHANGED", 1)
+    wow.bags[0][2] = { itemID = 102 }
+    wow.fire("BAG_UPDATE_DELAYED")
+    wow.runTimers()
+    assert(not toast.shown, "taking gear off isn't getting it")
+    -- Something only the tank planned.
+    QM.Wishlist:Add("Tank-Stormwind", 105)
+    wow.bags[0][3] = { itemID = 105 }
+    wow.fire("BAG_UPDATE_DELAYED")
+    wow.runTimers()
+    has(toast.text.text, "For Tank: Back, planned. Send it on.")
+    assert(not toast.shown, "gone after a few seconds")
+    QM.Toast:Show(105)
+    wow.click(toast)
+    assert(win().shown and QM.Window.key == "Tank-Stormwind" and QM.Window.slotID == 15, "click opens it")
+end
+
+tests["map: dungeon entrances and places seen in game; the game's own map pin"] = function()
+    local pin, tracked, opened
+    local QM = boot(nil, function()
+        local function vec(x, y) return { GetXY = function() return x, y end } end
+        _G.C_Map = {
+            GetFallbackWorldMapID = function() return 947 end,
+            GetMapChildrenInfo = function() return { { mapID = 1415 } } end,
+            GetBestMapForUnit = function() return 1436 end,
+            GetPlayerMapPosition = function() return vec(0.5612, 0.3123) end,
+            CanSetUserWaypointOnMap = function() return true end,
+            SetUserWaypoint = function(p) pin = p end,
+        }
+        _G.C_EncounterJournal = { GetDungeonEntrancesForMap = function()
+            return { { name = "The Deadmines", position = vec(0.42, 0.71), journalInstanceID = 63 } }
+        end }
+        _G.UiMapPoint = { CreateFromCoordinates = function(m, x, y) return { m, x, y } end }
+        _G.C_SuperTrack = { SetSuperTrackedUserWaypoint = function(v) tracked = v end }
+        _G.OpenWorldMap = function(m) opened = m end
+    end)
+    QM.db.drops[140] = { { instance = "Deadmines", boss = "Edwin VanCleef" } }
+    local place = QM.Map:For(140)
+    assert(place[1] == 1415 and place[2] == 0.42 and place[4] == "Deadmines (entrance)", "matched without 'The'")
+    QM.Learn:Add(101, { "vendor", "Gryan", nil, "Westfall" })
+    place = QM.Map:For(101)
+    assert(place[1] == 1436 and place[2] == 0.5612 and place[4]:find("Vendor: Gryan", 1, true))
+    -- In the window: the slot's button pins it.
+    QM.Wishlist:Add(QM.me, 140)
+    slash("")
+    wow.click(slotButton(1))
+    local button = wow.named.QuartermasterShowOnMap
+    assert(button.shown)
+    wow.click(button)
+    assert(pin[1] == 1415 and tracked == true and opened == 1415)
+    has(printed(), "map pin: Deadmines (entrance)")
+    wow.click(slotButton(7))
+    assert(not button.shown, "nothing planned there")
+    _G.C_Map, _G.C_EncounterJournal, _G.UiMapPoint, _G.C_SuperTrack, _G.OpenWorldMap = nil, nil, nil, nil, nil
+end
+
 -- Can this character use it? ----------------------------------------------------
 
 tests["usable: class armor and weapon types, the game's answer, and level"] = function()

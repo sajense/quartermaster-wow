@@ -25,14 +25,18 @@ local function zone()
     return z ~= "" and z or nil
 end
 
--- Remember one source for an item: { kind, a, b, c }. Same source twice
--- is kept once.
+-- Remember one source for an item: { kind, a, b, c, map = { mapID, x, y } }
+-- (map: where you stood, for "Show on map"). Same source twice is kept once.
 function Learn:Add(itemID, entry)
     if not gear(itemID) then return false end
+    entry.map = entry.map or QM.Map:Here()
     local found = QM.db.found
     found[itemID] = found[itemID] or {}
     for _, e in ipairs(found[itemID]) do
-        if e[1] == entry[1] and e[2] == entry[2] and e[3] == entry[3] then return false end
+        if e[1] == entry[1] and e[2] == entry[2] and e[3] == entry[3] then
+            e.map = e.map or entry.map
+            return false
+        end
     end
     table.insert(found[itemID], entry)
     QM:Fire("SOURCES_CHANGED")

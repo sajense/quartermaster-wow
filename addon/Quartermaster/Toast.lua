@@ -1,0 +1,103 @@
+-- Quartermaster: a toast when you get a planned item.
+--
+-- When gear lands in your bags (looted, bought, from the mail) and one of
+-- your characters has it in a plan, a toast in the game's loot-toast art
+-- says so: for you ("Main Hand, planned"), or for an alt (send it on), and
+-- a line in chat. Setting: Options > AddOns > Quartermaster.
+
+local _, QM = ...
+local Toast = QM:RegisterModule("Toast", {})
+
+local SHOW = 6                       -- seconds on screen
+
+function Toast:Build()
+    if self.frame then return self.frame end
+    local f = CreateFrame("Button", "QuartermasterToast", UIParent)
+    f:SetSize(276, 96)
+    f:SetPoint("TOP", 0, -140)
+    f:SetFrameStrata("DIALOG")
+    f:Hide()
+    local bg = f:CreateTexture(nil, "BACKGROUND")
+    bg:SetTexture("Interface\\LootFrame\\LootToast")
+    bg:SetTexCoord(0.28222656, 0.55175781, 0.578125, 0.953125)
+    bg:SetAllPoints()
+    f.icon = f:CreateTexture(nil, "ARTWORK")
+    f.icon:SetSize(52, 52)
+    f.icon:SetPoint("LEFT", 26, 0)
+    f.border = f:CreateTexture(nil, "OVERLAY")
+    f.border:SetAtlas("loottoast-itemborder-glow")
+    f.border:SetAllPoints(f.icon)
+    f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    f.title:SetPoint("TOPLEFT", f.icon, "TOPRIGHT", 10, -2)
+    f.title:SetPoint("RIGHT", -18, 0)
+    f.title:SetJustifyH("LEFT")
+    f.name = f:CreateFontString(nil, "OVERLAY", "GameFontNormalMed3")
+    f.name:SetPoint("TOPLEFT", f.title, "BOTTOMLEFT", 0, -3)
+    f.name:SetPoint("RIGHT", -18, 0)
+    f.name:SetJustifyH("LEFT")
+    f.name:SetWordWrap(false)
+    f.text = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.text:SetPoint("TOPLEFT", f.name, "BOTTOMLEFT", 0, -3)
+    f.text:SetPoint("RIGHT", -18, 0)
+    f.text:SetJustifyH("LEFT")
+    -- Click: open Quartermaster on that slot.
+    f:SetScript("OnClick", function(btn)
+        btn:Hide()
+        if btn.key and btn.slotID then
+            QM.Window:SetShown(true)
+            QM.Window:ShowChar(btn.key)
+            QM.Window:Select(btn.slotID)
+        end
+    end)
+    self.frame = f
+    return f
+end
+
+-- What to say about an item: nil if nobody planned it. Your own plans
+-- come first; otherwise the first alt that wants it.
+function Toast:Message(itemID)
+    local who = QM.Wishlist:WhoWants(itemID)
+    if #who == 0 then return nil end
+    local mine, alt
+    for _, w in ipairs(who) do
+        if w.key == QM.me and not mine then mine = w end
+        if w.key ~= QM.me and not alt then alt = w end
+    end
+    local w = mine or alt
+    local rank = w.rank == 1 and "planned" or ("alternative " .. (w.rank - 1))
+    local text
+    if mine then
+        text = string.format("%s, %s", QM.Slots:Name(w.slotID), rank)
+        if alt then text = text .. string.format(" · also planned by %s", QM:ShortName(alt.key)) end
+    else
+        text = string.format("For %s: %s, %s. Send it on.", QM:ShortName(w.key), QM.Slots:Name(w.slotID), rank)
+    end
+    return text, w
+end
+
+function Toast:Show(itemID)
+    if QM.db.settings.toast == false then return end
+    local text, w = self:Message(itemID)
+    if not text then return end
+    local f = self:Build()
+    local name, link, quality = C_Item.GetItemInfo(itemID)
+    f.icon:SetTexture(C_Item.GetItemIconByID(itemID))
+    f.title:SetText("Planned item!")
+    f.name:SetText(name or ("Item " .. itemID))
+    local r, g, b = C_Item.GetItemQualityColor(quality or 1)
+    f.name:SetTextColor(r or 1, g or 1, b or 1)
+    f.text:SetText(text)
+    f.key, f.slotID = w.key, w.slotID
+    f:Show()
+    if SOUNDKIT and SOUNDKIT.UI_EPICLOOT_TOAST then PlaySound(SOUNDKIT.UI_EPICLOOT_TOAST) end
+    QM:Print("%s: %s", link or QM:ItemText(itemID), text)
+    self.shownAt = (self.shownAt or 0) + 1
+    local mark = self.shownAt
+    C_Timer.After(SHOW, function()
+        if self.shownAt == mark then f:Hide() end
+    end)
+end
+
+function Toast:OnLogin()
+    QM:Listen("ITEM_GAINED", function(_, itemID) self:Show(itemID) end)
+end
