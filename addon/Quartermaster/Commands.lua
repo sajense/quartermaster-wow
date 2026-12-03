@@ -128,7 +128,8 @@ commands.where = function(arg)
 end
 
 commands.sources = function()
-    QM:Print(QM.Journal:WalkStatus())
+    QM:Print(QM.AtlasLoot:Status())
+    print("  " .. QM.Journal:WalkStatus())
     local n, items = 0, 0
     for _, list in pairs(QM.db.found) do n, items = n + #list, items + 1 end
     print(string.format("  seen in game: %d sources for %d items (vendors, quest rewards, loot)", n, items))

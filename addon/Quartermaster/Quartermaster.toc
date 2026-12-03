@@ -4,6 +4,7 @@
 ## Author: sajense
 ## Version: @project-version@
 ## Category: Inventory
+## OptionalDeps: AtlasLootClassic
 ## SavedVariables: QuartermasterDB
 ## AddonCompartmentFunc: Quartermaster_OnCompartmentClick
 ## AddonCompartmentFuncOnEnter: Quartermaster_OnCompartmentEnter
@@ -20,6 +21,7 @@ Plans.lua
 Wishlist.lua
 Alts.lua
 Index.lua
+AtlasLoot.lua
 Journal.lua
 Learn.lua
 Search.lua

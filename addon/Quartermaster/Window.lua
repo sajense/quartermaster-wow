@@ -1064,8 +1064,8 @@ function W:SlotInfo()
         lines[#lines + 1] = GOLD .. "Where to get it|r"
         for _, l in ipairs(sources) do lines[#lines + 1] = l.text end
     else
-        lines[#lines + 1] = GOLD .. "Where to get it|r not known yet. It's learned from the Adventure Guide "
-            .. "and as you play (vendors, quest rewards, loot); /qm note adds your own."
+        lines[#lines + 1] = GOLD .. "Where to get it|r not known yet. Sources come from AtlasLoot (if "
+            .. "installed), the Adventure Guide and what you see as you play; /qm note adds your own."
     end
     local _, _, _, link = self:ItemInfo(bis)
     for _, c in ipairs(QM.Compare:ForChar(self.key, link or ("item:" .. bis))) do

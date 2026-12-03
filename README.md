@@ -76,7 +76,10 @@ slots.
   world drops) comes from item names the add-on learns from the game in
   the background after you log in: the first time takes a few minutes and
   the window shows how far it is; then it's kept for the account.
-- **Where to get it:** boss drops read from the Adventure Guide's loot
+- **Where to get it:** from **AtlasLoot Classic Forever** when it's
+  installed (the most used loot addon for WoW Forever): dungeon and raid
+  drops, crafting, reputation and PvP rewards, known from the start. On
+  top of that, what WoW Forever itself shows: boss drops read from the Adventure Guide's loot
   tables (once, in the background), and what you see as you play: a
   vendor's gear, a quest's rewards, what you loot from a creature. Shared
   by all your characters; plus your own notes. `/qm sources` shows what's

@@ -1465,6 +1465,60 @@ tests["sources: vendors, quest rewards and loot are learned as you play"] = func
     has(QM.Sources:Get(140)[1].text, "Drop: Defias Pillager, Westfall")
 end
 
+-- AtlasLoot, as AtlasLootClassic keeps its tables (ItemDB.Storage).
+local function fakeAtlasLoot()
+    local loaded = false
+    local content = { __index = {
+        GetName = function(self) return self.name end,
+        GetNameForItemTable = function(self, i) return self.items[i].name end,
+    } }
+    local storage = {}
+    _G.AtlasLoot = { ItemDB = { Storage = storage }, Loader = {
+        LoadAllModules = function()
+            if loaded then return end
+            loaded = true
+            storage.AtlasLootClassic_DungeonsAndRaids = {
+                TheDeadmines = setmetatable({ name = "The Deadmines", items = {
+                    { name = "Edwin VanCleef", [1] = { { 1, 140 }, { 2, 101 } } },
+                    { name = "Linked", link = { "x", "y", 1 } },
+                } }, content),
+            }
+            storage.AtlasLootClassic_Crafting = {
+                Blacksmithing = setmetatable({ name = "Blacksmithing", items = {
+                    { name = "Armor", [1] = { { 1, 105 }, { 2, "ac123" } } },
+                } }, content),
+            }
+        end } }
+end
+
+tests["atlasloot: sources from AtlasLoot's loot tables when it's installed"] = function()
+    local QM = boot(nil, function() fakeAtlasLoot() end)
+    has(QM.AtlasLoot:Status(), "0 sources")
+    wow.runTimers()                               -- loads AtlasLoot's modules after login
+    has(QM.AtlasLoot:Status(), "3 sources from 2 loot tables")
+    has(QM.Sources:Get(140)[1].text, "Drop: Edwin VanCleef, The Deadmines")
+    has(QM.Sources:Get(105)[1].text, "Crafted: Blacksmithing, Armor")
+    -- Forever's own knowledge comes first.
+    QM.db.found[101] = { { "quest", "The Defias Brotherhood", "Gryan Stoutmantle", "Westfall" } }
+    local lines = QM.Sources:Get(101)
+    has(lines[1].text, "Quest: The Defias Brotherhood")
+    has(lines[2].text, "Drop: Edwin VanCleef")
+    -- And the farm list groups by it.
+    QM.Wishlist:Add(QM.me, 140)
+    local groups = QM.Farm:Groups(QM.me)
+    assert(groups[1].title == "The Deadmines" and groups[1].items[1].detail == "Edwin VanCleef")
+    _G.AtlasLoot = nil
+end
+
+tests["atlasloot: not installed, or changed beyond recognition: no errors"] = function()
+    local QM = boot()
+    has(QM.AtlasLoot:Status(), "not installed")
+    assert(#QM.Sources:Get(140) == 0)
+    _G.AtlasLoot = { ItemDB = { Storage = { Weird = { Thing = { items = { "nope", { [1] = "bad" } } } } } } }
+    assert(#QM.AtlasLoot:Entries(140) == 0)
+    _G.AtlasLoot = nil
+end
+
 -- Can this character use it? ----------------------------------------------------
 
 tests["usable: class armor and weapon types, the game's answer, and level"] = function()
