@@ -33,6 +33,12 @@ local ITEMS = {
     [110] = { name = "Black Baron's Belt", equipLoc = "INVTYPE_WAIST", quality = 2 },
     [113] = { name = "Darkspear Epaulets", equipLoc = "INVTYPE_SHOULDER", quality = 4 },
     [114] = { name = "Theramore Epaulets", equipLoc = "INVTYPE_SHOULDER", quality = 4 },
+    [140] = { name = "Eagle Eye Cap", equipLoc = "INVTYPE_HEAD", quality = 3,
+              stats = { ITEM_MOD_AGILITY_SHORT = 10, ITEM_MOD_HIT_RATING_SHORT = 10 } },
+    [141] = { name = "Marksman's Helm", equipLoc = "INVTYPE_HEAD", quality = 3,
+              stats = { ITEM_MOD_AGILITY_SHORT = 12, ITEM_MOD_HIT_RATING_SHORT = 30, ITEM_MOD_CRIT_RATING_SHORT = 5 } },
+    [142] = { name = "Spellweave Band", equipLoc = "INVTYPE_FINGER", quality = 3,
+              stats = { ITEM_MOD_HIT_SPELL_RATING_SHORT = 20 } },
     [111] = { name = "Libram of Fervor", equipLoc = "INVTYPE_RELIC", quality = 3 },
     [112] = { name = "Skul's Ghastly Touch", equipLoc = "INVTYPE_RANGEDRIGHT", quality = 3 },
 }
@@ -1035,6 +1041,95 @@ tests["a character saved before its surname was known is moved, not duplicated"]
     assert(QM.me == "Huntress-Stormwind")
     assert(QM.db.chars["Huntress-Normal"] == nil)
     assert(QM.Plans:Active(QM.me).name == "Old" and QM.Wishlist:Get(QM.me, 1)[1] == 101)
+end
+
+-- Hit -----------------------------------------------------------------------------
+
+-- A hunter wearing Eagle Eye Cap (10 Hit Rating), 20 rating in all, 3% from
+-- talents; the plan has Marksman's Helm (30 Hit Rating).
+local function hunterWithHit()
+    local QM = boot(nil, function()
+        wow.equipped[1] = 140
+        wow.combat.rating[7] = 20
+        wow.combat.other.ranged = 3
+    end)
+    QM.Wishlist:Add(QM.me, 141)
+    return QM
+end
+
+tests["hit: measured like the character sheet; plan swaps only item rating"] = function()
+    local QM = hunterWithHit()
+    local s = QM.Hit:Summary(QM.me)
+    assert(s.type == "ranged", "hunters default to ranged hit")
+    assert(s.fromRating == 2 and s.other == 3 and s.now == 5)
+    assert(s.planRating == 40, "20 - 10 worn + 30 planned")
+    assert(s.planFromRating == 4 and s.plan == 7, tostring(s.plan))
+    assert(s.short == nil and s.over == nil, "no target yet")
+    QM.Hit:SetTarget(QM.me, 8)
+    s = QM.Hit:Summary(QM.me)
+    assert(math.abs(s.short - 1) < 1e-9)
+    QM.Hit:SetTarget(QM.me, 5)
+    assert(QM.Hit:Summary(QM.me).over == 2)
+end
+
+tests["hit: type-specific item ratings, crit not counted"] = function()
+    local QM = boot()
+    assert(QM.Hit:ItemRating(wow.link(141), "ranged") == 30, "crit rating isn't hit")
+    assert(QM.Hit:ItemRating(wow.link(142), "spell") == 20)
+    assert(QM.Hit:ItemRating(wow.link(142), "ranged") == 0, "spell hit only for spells")
+    QM.Hit:SetType(QM.me, "spell")
+    assert(QM.Hit:TypeFor(QM.me) == "spell" and QM.Hit:Summary(QM.me).type == "spell")
+    QM.Hit:SetType(QM.me, "nonsense")
+    assert(QM.Hit:TypeFor(QM.me) == "spell")
+end
+
+tests["hit: not read in combat or when stats are secret; last value kept"] = function()
+    local QM = hunterWithHit()
+    wow.combat.other.ranged = 9
+    wow.inCombat = true
+    assert(not QM.Hit:Measure())
+    wow.inCombat = false
+    wow.combat.secret = true
+    wow.fire("COMBAT_RATING_UPDATE")
+    assert(QM.Hit:Summary(QM.me).other == 3, "kept")
+    wow.combat.secret = false
+    wow.fire("COMBAT_RATING_UPDATE")
+    assert(QM.Hit:Summary(QM.me).other == 9, "measured again")
+end
+
+tests["hit: each plan keeps its own hit type and target; alts show their last measurement"] = function()
+    local QM = hunterWithHit()
+    QM.Hit:SetTarget(QM.me, 8)
+    QM.Plans:New(QM.me, "Leveling")
+    assert(QM.Hit:TargetFor(QM.me) == nil)
+    QM = relog(QM, { name = "Tank", class = "WARRIOR" }, function() wow.combat.rating[7] = 0 end)
+    local s = QM.Hit:Summary("Huntress-Stormwind")
+    assert(s and s.now == 5, "the hunter's saved measurement")
+    assert(QM.Hit:TypeFor(QM.me) == "melee")
+    QM.db.chars["New-Alt"] = { class = "MAGE" }
+    assert(QM.Hit:Summary("New-Alt") == nil)
+    has(QM.Hit:Line("New-Alt"), "not measured yet")
+end
+
+tests["window: hit line, menu and tooltip in the Stats tab"] = function()
+    local QM = hunterWithHit()
+    slash("")
+    wow.click(wow.named.QuartermasterFrameTab2)
+    local hit = wow.named.QuartermasterHit
+    assert(hit.shown)
+    has(hit.text.text, "Ranged hit 5.0% now, 7.0% with this plan")
+    wow.click(hit)
+    wow.click(choiceRow("8% (raid bosses, per guides)"))
+    assert(QM.Hit:TargetFor(QM.me) == 8)
+    has(hit.text.text, "1.0% short of 8.0%")
+    wow.runScript(hit, "OnEnter")
+    local tip = table.concat(wow.tip.lines, "\n")
+    has(tip, "Hunter hit cap note for level 60.")
+    has(tip, "Your pet inherits your hit chance.")
+    wow.click(wow.named.QuartermasterFrameTab1)
+    assert(not hit.shown)
+    slash("stats")
+    has(printed(), "Ranged hit 5.0% now")
 end
 
 -- Forever specifics -----------------------------------------------------------

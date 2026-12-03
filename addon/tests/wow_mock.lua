@@ -32,6 +32,11 @@ function M.reset()
     M.focus = nil
     M.tip = { lines = {} }
     M.sets = {}
+    -- Character sheet numbers: Hit Rating per CR index, % per point of
+    -- rating, hit from everything else, and whether stats are secret now.
+    M.combat = { rating = { [6] = 0, [7] = 0, [8] = 0 }, ratio = 0.1,
+        other = { melee = 0, ranged = 0, spell = 0 }, secret = false }
+    M.inCombat = false
 end
 
 function M.link(id)
@@ -202,7 +207,17 @@ function M.install(G)
     end
     G.ClearCursor = function() M.cursor = nil end
     G.GetInventorySlotInfo = function(name) return 0, "Interface\\PaperDoll\\" .. name end
-    G.InCombatLockdown = function() return false end
+    G.InCombatLockdown = function() return M.inCombat end
+    G.CR_HIT_MELEE, G.CR_HIT_RANGED, G.CR_HIT_SPELL = 6, 7, 8
+    G.CR_HUNTER_HIT_CAP_TOOLTIP = "Hunter hit cap note for level %d."
+    G.GetCombatRating = function(cr) return M.combat.rating[cr] or 0 end
+    G.GetCombatRatingBonus = function(cr) return (M.combat.rating[cr] or 0) * M.combat.ratio end
+    G.GetCombatRatingBonusForCombatRatingValue = function(_, v) return v * M.combat.ratio end
+    G.GetHitModifier = function() return M.combat.other.melee end
+    G.GetRangedHitModifier = function() return M.combat.other.ranged end
+    G.GetSpellHitModifier = function() return M.combat.other.spell end
+    G.C_Secrets = { ShouldUnitStatsBeSecret = function() return M.combat.secret end }
+    G.issecretvalue = function() return false end
     G.SlashCmdList = {}
     G.C_AddOns = { GetAddOnMetadata = function() return "test" end }
     G.UnitName = function() return M.player.name end

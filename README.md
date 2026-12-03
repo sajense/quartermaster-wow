@@ -28,7 +28,12 @@ works with a gamepad in Forever's gamepad mode too.
   the slot's BiS and alternatives, where to get the BiS, what it changes
   against what you wear, its item set, and a note for the slot (the
   enchant, a reminder).
-- **Stats tab:** every item stat now and with the plan, and the change.
+- **Stats tab:** first your hit chance, now and with the plan, against a
+  target you choose ("Ranged hit 5.0% now, 7.0% with this plan · 1.0%
+  short of 8.0%"). Read from the game like the character sheet does, so
+  talents, race and buffs count; the tooltip splits gear from talents and
+  shows Blizzard's hit cap note. Then every item stat now and with the
+  plan, and the change.
   Click a stat to focus on it: focus stats stay on top. Item sets in the
   plan and worn now.
 - **Farm tab:** every BiS you don't have yet, grouped by where it comes

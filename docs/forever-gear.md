@@ -85,9 +85,35 @@ per class *and* spec: one class can want different items per spec.
   world drops, some trash drops), soulbound once equipped. Only unbound
   items move between characters.
 
+## Hit chance in the client (checked in the 1.60.1 UI source and API docs)
+
+- Forever's character sheet (`Blizzard_UIPanels_Game/Camelot/
+  PaperDollFrameStats.lua`, the file Forever loads; the Mainline one is
+  excluded) computes melee, ranged and spell hit separately:
+  `GetCombatRatingBonus(CR_HIT_MELEE/RANGED/SPELL)` (from Hit Rating) +
+  `GetHitModifier` / `GetRangedHitModifier` / `GetSpellHitModifier` (the
+  rest: talents, race, buffs). It shows the highest, lists each in the
+  tooltip, and adds a per-class note (`CR_<CLASS>_HIT_CAP_TOOLTIP`).
+- `CR_HIT_MELEE = 6`, `CR_HIT_RANGED = 7`, `CR_HIT_SPELL = 8` are defined in
+  Forever's `Camelot/PaperDollFrame.lua`.
+- Pets inherit 100% of the owner's hit (comment and code in the same file).
+- All of these are `SecretWhenUnitStatsRestricted`; `C_Secrets.
+  ShouldUnitStatsBeSecret()` says when. `GetCombatRatingBonusForCombatRatingValue`
+  converts a rating to % (not secret-guarded).
+- The sheet refreshes on `COMBAT_RATING_UPDATE` and `CHARACTER_POINTS_CHANGED`
+  (both in the docs).
+- Not in the published source: the text of the global strings, including
+  the item stat names for hit (`ITEM_MOD_..._SHORT`) and the cap notes, and
+  whether any Forever item gives hit as an "Equip:" effect instead of Hit
+  Rating. Quartermaster matches hit stats by name and counts "Equip:"
+  effects with talents & other; both are in-game checks.
+- Hit caps (5% same level, 8% raid bosses) come from guides, not Blizzard.
+
 ## What this means for Quartermaster
 
 Done:
+- Hit chance, now and with the plan, against a target per plan, measured
+  the way the character sheet does (talents included).
 - Faction-only items: the bundled index carries the item data's faction
   flag; search hides the other faction's items and they can't be added.
 - Ranged slot (18) with relics; 17 slots.

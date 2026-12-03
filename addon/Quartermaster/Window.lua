@@ -37,7 +37,8 @@ local RIGHT_W = WIDTH - RIGHT_X - 18
 local ROW_H = 36
 local MAX_ROWS = 11          -- rows in the pool (Farm, Alts)
 local SLOT_ROWS = 6          -- rows on the Slot tab (search box and note take the rest)
-local STAT_ROWS, STAT_H = 16, 18
+local STAT_ROWS, STAT_H = 14, 18
+local STATS_Y = -78          -- the stats table, under the hit line
 
 W.TABS = { "Slot", "Stats", "Farm", "Alts" }
 
@@ -471,10 +472,85 @@ local function newStatRow(parent, i)
     return r
 end
 
+-- Hit: now, with the plan, and against a target. Click for the menu
+-- (which hit, which target); the tooltip shows where it comes from.
+function W:BuildHitLine(f)
+    local b = CreateFrame("Button", "QuartermasterHit", f)
+    b:SetSize(RIGHT_W, 22)
+    b:SetPoint("TOPLEFT", RIGHT_X, -50)
+    b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+    b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    b.text:SetPoint("LEFT", 4, 0)
+    b.text:SetPoint("RIGHT", -16, 0)
+    b.text:SetJustifyH("LEFT")
+    b.text:SetWordWrap(false)
+    b.arrow = b:CreateTexture(nil, "ARTWORK")
+    b.arrow:SetAtlas("common-dropdown-icon-next", true)
+    b.arrow:SetPoint("RIGHT", -2, 0)
+    QM.Choice.Attach(b, function(_, root) W:HitMenu(root) end)
+    b:SetScript("OnEnter", function(btn) W:HitTooltip(btn) end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    f.hit = b
+end
+
+function W:HitMenu(root)
+    local key = self.key
+    root:CreateTitle("Hit that matters for this plan")
+    for _, name in ipairs(QM.Hit.ORDER) do
+        root:CreateRadio(QM.Hit.TYPES[name].label, function(t) return QM.Hit:TypeFor(key) == t end,
+            function(t) QM.Hit:SetType(key, t) end, name)
+    end
+    root:CreateTitle("Target")
+    for i, t in ipairs(QM.Hit.TARGETS) do
+        root:CreateRadio(t.text, function(index) return QM.Hit:TargetFor(key) == QM.Hit.TARGETS[index].value end,
+            function(index) QM.Hit:SetTarget(key, QM.Hit.TARGETS[index].value) end, i)
+    end
+end
+
+function W:HitTooltip(owner)
+    local key = self.key
+    local s = QM.Hit:Summary(key)
+    local P = QM.Hit.Percent
+    GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+    if not s then
+        GameTooltip:SetText("Hit chance")
+        GameTooltip:AddLine("Not measured yet. It's read from the game (talents included) when "
+            .. QM:ShortName(key) .. " is logged in and out of combat.", 1, 1, 1, true)
+        GameTooltip:Show()
+        return
+    end
+    GameTooltip:SetText(s.label .. " chance")
+    GameTooltip:AddDoubleLine("Now", P(s.now), 1, 0.82, 0, 1, 1, 1)
+    GameTooltip:AddDoubleLine("  from Hit Rating on gear (" .. s.rating .. ")", P(s.fromRating), 1, 1, 1, 1, 1, 1)
+    GameTooltip:AddDoubleLine("  from talents, race, buffs and other", P(s.other), 1, 1, 1, 1, 1, 1)
+    GameTooltip:AddDoubleLine("With this plan", P(s.plan), 1, 0.82, 0, 1, 1, 1)
+    GameTooltip:AddDoubleLine("  from Hit Rating on gear (" .. s.planRating .. ")", P(s.planFromRating),
+        1, 1, 1, 1, 1, 1)
+    if s.target then
+        GameTooltip:AddDoubleLine("Target", P(s.target), 1, 0.82, 0, 1, 1, 1)
+    end
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddLine("Measured from the game, the way the character sheet shows it. The plan changes only "
+        .. "the Hit Rating on items; talents, race, buffs and \"Equip:\" hit effects stay as measured.",
+        0.7, 0.7, 0.7, true)
+    local note = QM.Hit:CapNote(key)
+    if note then
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine(note, 1, 0.82, 0, true)
+    end
+    local c = QM.db.chars[key]
+    if c and (c.class == "HUNTER" or c.class == "WARLOCK") then
+        GameTooltip:AddLine("Your pet inherits your hit chance.", 0.7, 0.7, 0.7, true)
+    end
+    GameTooltip:AddLine("Click: which hit and which target.", 0.5, 0.5, 0.5)
+    GameTooltip:Show()
+end
+
 function W:BuildStatsTab(f)
+    self:BuildHitLine(f)
     local head = CreateFrame("Frame", nil, f)
     head:SetSize(RIGHT_W, STAT_H)
-    head:SetPoint("TOPLEFT", RIGHT_X, -52)
+    head:SetPoint("TOPLEFT", RIGHT_X, STATS_Y)
     local function col(text, x, justify)
         local fs = head:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
         if justify == "LEFT" then
@@ -494,7 +570,7 @@ function W:BuildStatsTab(f)
     f.statRows = {}
     for i = 1, STAT_ROWS do
         local r = newStatRow(f, i)
-        r:SetPoint("TOPLEFT", RIGHT_X, -52 - i * STAT_H)
+        r:SetPoint("TOPLEFT", RIGHT_X, STATS_Y - i * STAT_H)
         f.statRows[i] = r
     end
 end
@@ -848,6 +924,9 @@ end
 
 function W:DrawStats()
     local f = self.frame
+    local line, s = QM.Hit:Line(self.key)
+    f.hit.text:SetText(line)
+    if not s then f.hit.text:SetTextColor(0.6, 0.6, 0.6) else f.hit.text:SetTextColor(1, 1, 1) end
     self.statList = QM.Stats:Rows(self.key)
     for i, r in ipairs(f.statRows) do
         local s = self.statList[i + self.offset]
@@ -885,7 +964,7 @@ function W:DrawStats()
         .. "certain enemies or in certain zones are not counted.|r"
     local shown = math.max(0, math.min(STAT_ROWS, #self.statList - self.offset))
     f.info:ClearAllPoints()
-    f.info:SetPoint("TOPLEFT", RIGHT_X + 4, -52 - (shown + 1) * STAT_H - 8)
+    f.info:SetPoint("TOPLEFT", RIGHT_X + 4, STATS_Y - (shown + 1) * STAT_H - 8)
     f.info:SetPoint("RIGHT", -18, 0)
     f.info:SetText(table.concat(lines, "\n"))
 end
@@ -906,6 +985,7 @@ function W:Refresh()
     f.noteLabel:SetShown(slotTab and not searching)
     f.note:SetShown(slotTab and not searching)
     f.statHead:SetShown(statsTab)
+    f.hit:SetShown(statsTab)
     for _, r in ipairs(f.statRows) do r:SetShown(false) end
     f.heading:ClearAllPoints()
     f.heading:SetPoint("TOPLEFT", RIGHT_X + 4, slotTab and -60 or -34)
@@ -969,6 +1049,7 @@ function W:OnLogin()
     local function redraw() self:Refresh() end
     QM:Listen("WISHLIST_CHANGED", redraw)
     QM:Listen("INVENTORY_CHANGED", redraw)
+    QM:Listen("STATS_CHANGED", redraw)
     -- Item names arrive one by one; redraw once after a burst.
     QM:On("GET_ITEM_INFO_RECEIVED", function()
         if self.redrawQueued or not (self.frame and self.frame:IsShown()) then return end
