@@ -125,6 +125,20 @@ Slots can be named: `head`, `back`, `ring2`, `trinket1`, `mh`, `oh`, `ranged`, `
 
 ## Install
 
+### Steam Deck (Decky Loader)
+
+The Quartermaster Decky plugin installs the add-on and keeps it updated,
+like Stormglass's and DeckHand's.
+
+1. Install [Decky Loader](https://decky.xyz) if you haven't.
+2. Quick Access (`...`) → Decky → gear icon → **General → Developer Mode** on.
+3. **Developer** tab → **Install Plugin From URL**:
+   `https://github.com/sajense/quartermaster-wow/releases/latest/download/quartermaster-decky.zip`
+4. Open Quartermaster in the Decky menu, check your WoW folder is listed, and
+   press **Install**.
+
+### Manual install
+
 1. Open the [latest release](https://github.com/sajense/quartermaster-wow/releases/latest)
    and download **`Quartermaster.zip`** under *Assets*.
 2. Unzip it into WoW Forever's own `_forever_\Interface\AddOns` folder.
