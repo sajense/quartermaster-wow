@@ -1,40 +1,45 @@
--- Quartermaster: the wishlist window.
+-- Quartermaster: the planning window.
 --
---   +---------------------------------------------------------------+
---   | [Huntress v]   11 of 16 slots · 69%  [=========      ]         |
---   |  Head        Hands      | [search........] [x] This slot only |
---   |  Neck        Waist      |  results, or the selected slot's    |
---   |  Shoulder    Legs       |  BiS and alternatives, or alts' BoE     |
---   |  Back        Feet       |                                     |
---   |  Chest       Finger 1   |  where to get it / stat changes     |
---   |  Wrist       Finger 2   |                                     |
---   |  Main Hand   Trinket 1  |                                     |
---   |  Off Hand    Trinket 2  |                                     |
---   |  Ranged                 |              [BoE for alts (2)]     |
---   +---------------------------------------------------------------+
+--   +--------------------------------------------------------------------+
+--   | [Huntress v] [Pre-raid v]  2 of 13 BiS farmed · 15%                 |
+--   | [====                                    ]                          |
+--   |  .-Head-------. .-Hands------.  | Slot: search, BiS + alternatives,|
+--   |  | Neck       | | Waist      |  |   where to get it, stat change,  |
+--   |  | Shoulder   | | Legs       |  |   set, note / enchant            |
+--   |  | Back       | | Feet       |  | Stats: now vs plan, focus stats, |
+--   |  | Chest      | | Finger 1   |  |   item sets                      |
+--   |  | Wrist      | | Finger 2   |  | Farm: what's left, by dungeon /  |
+--   |  | Main Hand  | | Trinket 1  |  |   quest / vendor / profession    |
+--   |  | Off Hand   | | Trinket 2  |  | Alts: BoE gear between your      |
+--   |  '-Ranged-----' '------------'  |   characters                     |
+--   +--------------------------------------------------------------------+
+--     [Slot] [Stats] [Farm] [Alts]
 --
--- Slots: click to select (the right side follows), drop an item on one to
--- make it the BiS. Right side: type to search (shift-click an item into
--- the box), click a result to make it the BiS, right-click for a alternative.
--- With the box empty it shows the selected slot: click a alternative to make it
--- the BiS, right-click to remove it. Any character can be viewed and
--- edited from any other.
+-- Planning is the point: pick a character and one of its plans, choose a
+-- BiS (and alternatives) per slot, and see at once what the plan does to
+-- your stats and where every missing piece comes from. Plans can start
+-- empty, from what you wear now, or as a copy to try changes on.
 --
--- Plain frames on Blizzard's templates, handed to Forever's gamepad
--- navigation like DeckHand's window; the character list is a Choice.lua
--- list, since Blizzard's menus get blocked when add-ons open them in
--- gamepad mode.
+-- Natural look: Blizzard's window, tabs, buttons and list highlight; item
+-- icons in the action-bar icon frame, and the action bar's border art
+-- around the slot columns. Handed to Forever's gamepad navigation like
+-- DeckHand's window; menus are Choice.lua lists (Blizzard's menus get
+-- blocked when add-ons open them in gamepad mode).
 
 local _, QM = ...
 local W = QM:RegisterModule("Window", {})
 
-local WIDTH, HEIGHT = 700, 500
+local WIDTH, HEIGHT = 820, 540
 local SLOT_W, SLOT_H, SLOT_GAP = 200, 40, 3
-local LEFT_X, SLOTS_Y = 16, -76
-local RIGHT_X = LEFT_X + 2 * SLOT_W + 24
-local RIGHT_W = WIDTH - RIGHT_X - 16
-local LIST_ROWS, ROW_H = 8, 36
-local LIST_Y = -60
+local LEFT_X, SLOTS_Y = 22, -86
+local RIGHT_X = LEFT_X + 2 * SLOT_W + 40
+local RIGHT_W = WIDTH - RIGHT_X - 18
+local ROW_H = 36
+local MAX_ROWS = 11          -- rows in the pool (Farm, Alts)
+local SLOT_ROWS = 6          -- rows on the Slot tab (search box and note take the rest)
+local STAT_ROWS, STAT_H = 16, 18
+
+W.TABS = { "Slot", "Stats", "Farm", "Alts" }
 
 -- Paper-doll order: left column, then right column.
 W.COLUMNS = {
@@ -50,13 +55,16 @@ local SLOT_NAMES = {
     [16] = "MainHandSlot", [17] = "SecondaryHandSlot", [18] = "RangedSlot",
 }
 
+local GOLD = "|cffffd100"
+
 local function emptyIcon(slotID)
     local ok, _, texture = pcall(GetInventorySlotInfo, SLOT_NAMES[slotID])
     return ok and texture or "Interface\\PaperDoll\\UI-Backpack-EmptySlot"
 end
 
--- Name, quality and icon for an item, cached or not. The game loads item
--- names on demand; GET_ITEM_INFO_RECEIVED redraws when one arrives.
+-- Name, quality, icon and link for an item, loaded or not. Items nobody
+-- has discovered yet in Forever have no name until the game learns it;
+-- GET_ITEM_INFO_RECEIVED redraws then.
 function W:ItemInfo(itemID)
     local name, link, quality = C_Item.GetItemInfo(itemID)
     if not name then
@@ -72,26 +80,38 @@ local function qualityColor(quality)
 end
 
 -- --------------------------------------------------------------------------
--- Building
+-- Building blocks
 -- --------------------------------------------------------------------------
 
+-- An icon in the action bar's frame: masked icon, IconFrame art on top.
+local function actionIcon(parent, size)
+    local icon = parent:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(size, size)
+    local mask = parent:CreateMaskTexture()
+    mask:SetAtlas("UI-HUD-ActionBar-IconFrame-Mask")
+    mask:SetAllPoints(icon)
+    icon:AddMaskTexture(mask)
+    local frame = parent:CreateTexture(nil, "OVERLAY")
+    frame:SetAtlas("UI-HUD-ActionBar-IconFrame")
+    frame:SetPoint("TOPLEFT", icon, "TOPLEFT", 0, 0)
+    frame:SetSize(size * 46 / 45, size)
+    return icon, frame
+end
+
+-- A list button: action-bar icon, name, a second line, list highlight.
 local function newItemButton(parent, name, width, height)
     local b = CreateFrame("Button", name, parent)
     b:SetSize(width, height)
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    b.icon = b:CreateTexture(nil, "ARTWORK")
-    b.icon:SetSize(height - 6, height - 6)
+    b.icon, b.iconFrame = actionIcon(b, height - 6)
     b.icon:SetPoint("LEFT", 3, 0)
-    b.border = b:CreateTexture(nil, "OVERLAY")
-    b.border:SetTexture("Interface\\Common\\WhiteIconFrame")
-    b.border:SetAllPoints(b.icon)
     b.name = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    b.name:SetPoint("TOPLEFT", b.icon, "TOPRIGHT", 6, -2)
+    b.name:SetPoint("TOPLEFT", b.icon, "TOPRIGHT", 7, -2)
     b.name:SetPoint("RIGHT", -4, 0)
     b.name:SetJustifyH("LEFT")
     b.name:SetWordWrap(false)
     b.sub = b:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    b.sub:SetPoint("BOTTOMLEFT", b.icon, "BOTTOMRIGHT", 6, 2)
+    b.sub:SetPoint("BOTTOMLEFT", b.icon, "BOTTOMRIGHT", 7, 2)
     b.sub:SetPoint("RIGHT", -4, 0)
     b.sub:SetJustifyH("LEFT")
     b.sub:SetWordWrap(false)
@@ -106,38 +126,68 @@ local function newItemButton(parent, name, width, height)
     return b
 end
 
--- Show an item in a button: icon, quality border, coloured name.
 local function showItem(b, itemID)
     local name, quality, icon = W:ItemInfo(itemID)
     b.icon:SetTexture(icon)
     b.icon:SetDesaturated(false)
-    b.border:SetVertexColor(qualityColor(quality))
-    b.border:Show()
+    b.icon:Show()
+    b.iconFrame:Show()
     b.name:SetText(name)
     b.name:SetTextColor(qualityColor(quality))
 end
 
--- The item tooltip plus where to get it and what it would change.
-function W:ItemTooltip(owner, itemID, extra)
+-- A group title row in a list (Farm tab): no icon, gold text.
+local function showHeader(b, title, sub)
+    b.icon:Hide()
+    b.iconFrame:Hide()
+    b.name:SetText(title)
+    b.name:SetTextColor(1, 0.82, 0)
+    b.sub:SetText(sub or "")
+end
+
+local function button(parent, name, text, width, onClick)
+    local b = CreateFrame("Button", name, parent, "UIPanelButtonTemplate")
+    b:SetSize(width, 22)
+    b:SetText(text)
+    if onClick then b:SetScript("OnClick", onClick) end
+    return b
+end
+
+-- --------------------------------------------------------------------------
+-- Tooltips
+-- --------------------------------------------------------------------------
+
+-- The item tooltip, then where to get it, what it changes for the
+-- character shown, the slot's note, and a hint.
+function W:ItemTooltip(owner, itemID, hint, slotID)
     GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
     GameTooltip:SetItemByID(itemID)
     for _, l in ipairs(QM.Sources:Get(itemID)) do
         GameTooltip:AddLine(l.text, 0.6, 0.8, 1, true)
     end
     local _, _, _, link = self:ItemInfo(itemID)
-    if link then
-        for _, c in ipairs(QM.Compare:ForChar(self.key, link)) do
-            if #c.delta > 0 then
-                GameTooltip:AddLine("vs " .. QM.Slots:Name(c.slotID) .. ": " .. QM.Compare:Format(c.delta, 4), 1, 1, 1)
-            end
+    for _, c in ipairs(QM.Compare:ForChar(self.key, link or ("item:" .. itemID))) do
+        if #c.delta > 0 then
+            GameTooltip:AddLine("vs " .. QM.Slots:Name(c.slotID) .. ": " .. QM.Compare:Format(c.delta, 5), 1, 1, 1)
         end
     end
-    if extra then GameTooltip:AddLine(extra, 0.5, 0.5, 0.5, true) end
+    local note = slotID and QM.Plans:Note(self.key, slotID)
+    if note then GameTooltip:AddLine("Note: " .. note, 1, 0.82, 0, true) end
+    if hint then GameTooltip:AddLine(hint, 0.5, 0.5, 0.5, true) end
     GameTooltip:Show()
 end
 
--- The item on the cursor, if any (dragged from bags, the character
--- sheet, a loot window, ...).
+local function textTooltip(owner, title, text)
+    GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+    GameTooltip:SetText(title)
+    if text then GameTooltip:AddLine(text, 1, 1, 1, true) end
+    GameTooltip:Show()
+end
+
+-- --------------------------------------------------------------------------
+-- Slots (left)
+-- --------------------------------------------------------------------------
+
 local function cursorItem()
     local kind, itemID = GetCursorInfo()
     if kind == "item" then return itemID end
@@ -165,26 +215,34 @@ end
 function W:BuildSlots(f)
     f.slots = {}
     for col, ids in ipairs(self.COLUMNS) do
+        local x = LEFT_X + (col - 1) * (SLOT_W + 16)
+        -- The action bar's border art around the column.
+        local panel = CreateFrame("Frame", nil, f)
+        panel:SetPoint("TOPLEFT", x, SLOTS_Y)
+        panel:SetSize(SLOT_W, #ids * (SLOT_H + SLOT_GAP) - SLOT_GAP)
+        panel.border = panel:CreateTexture(nil, "BACKGROUND", nil, -3)
+        panel.border:SetAtlas("UI-HUD-ActionBar-Frame")
+        panel.border:SetPoint("TOPLEFT", -6, 6)
+        panel.border:SetPoint("BOTTOMRIGHT", 5, -5)
         for row, slotID in ipairs(ids) do
-            local b = newItemButton(f, "QuartermasterSlot" .. slotID, SLOT_W, SLOT_H)
-            b:SetPoint("TOPLEFT", LEFT_X + (col - 1) * (SLOT_W + 8), SLOTS_Y - (row - 1) * (SLOT_H + SLOT_GAP))
+            local b = newItemButton(panel, "QuartermasterSlot" .. slotID, SLOT_W, SLOT_H)
+            b:SetPoint("TOPLEFT", 0, -(row - 1) * (SLOT_H + SLOT_GAP))
             b.slotID = slotID
-            b.backups = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-            b.backups:SetPoint("TOPRIGHT", -4, -3)
+            b.badge = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+            b.badge:SetPoint("TOPRIGHT", -4, -3)
             b:SetScript("OnClick", function(btn)
                 if W:DropOnSlot(btn.slotID) then return end
                 W:Select(btn.slotID)
             end)
             b:SetScript("OnReceiveDrag", function(btn) W:DropOnSlot(btn.slotID) end)
             b:SetScript("OnEnter", function(btn)
-                local pick = QM.Wishlist:Get(W.key, btn.slotID)[1]
-                if pick then
-                    W:ItemTooltip(btn, pick, "Click: show BiS and alternatives. Drop an item here to make it the BiS.")
+                local bis = QM.Wishlist:Get(W.key, btn.slotID)[1]
+                if bis then
+                    W:ItemTooltip(btn, bis, "Click: BiS and alternatives. Drop an item here to make it the BiS.",
+                        btn.slotID)
                 else
-                    GameTooltip:SetOwner(btn, "ANCHOR_RIGHT")
-                    GameTooltip:SetText(QM.Slots:Name(btn.slotID))
-                    GameTooltip:AddLine("Empty. Search on the right, or drop an item here.", 1, 1, 1, true)
-                    GameTooltip:Show()
+                    textTooltip(btn, QM.Slots:Name(btn.slotID),
+                        "No BiS yet. Click and search, or drop an item here.")
                 end
             end)
             f.slots[slotID] = b
@@ -192,12 +250,15 @@ function W:BuildSlots(f)
     end
 end
 
+-- --------------------------------------------------------------------------
+-- Header: character, plan, progress
+-- --------------------------------------------------------------------------
+
 function W:BuildHeader(f)
-    local who = CreateFrame("Button", "QuartermasterCharacter", f, "UIPanelButtonTemplate")
-    who:SetSize(170, 22)
-    who:SetPoint("TOPLEFT", LEFT_X, -30)
+    local who = button(f, "QuartermasterCharacter", "", 150)
+    who:SetPoint("TOPLEFT", LEFT_X - 4, -30)
     QM.Choice.Attach(who, function(_, root)
-        root:CreateTitle("Show the wishlist of")
+        root:CreateTitle("Character")
         local keys = {}
         for key in pairs(QM.db.chars) do keys[#keys + 1] = key end
         table.sort(keys, function(a, b)
@@ -212,22 +273,128 @@ function W:BuildHeader(f)
     end)
     f.who = who
 
+    local plan = button(f, "QuartermasterPlan", "", 150)
+    plan:SetPoint("LEFT", who, "RIGHT", 6, 0)
+    QM.Choice.Attach(plan, function(_, root) W:PlanMenu(root) end)
+    f.plan = plan
+
+    -- Renaming a plan: a box over the plan button.
+    local rename = CreateFrame("EditBox", "QuartermasterPlanName", f, "InputBoxTemplate")
+    rename:SetSize(140, 20)
+    rename:SetPoint("LEFT", plan, "LEFT", 6, 0)
+    rename:SetAutoFocus(false)
+    rename:SetMaxLetters(32)
+    rename:Hide()
+    rename:SetScript("OnEnterPressed", function(box)
+        QM.Plans:Rename(W.key, QM.Plans:ActiveIndex(W.key), box:GetText())
+        box:ClearFocus()
+        box:Hide()
+        W:Refresh()
+    end)
+    rename:SetScript("OnEscapePressed", function(box)
+        box:ClearFocus()
+        box:Hide()
+    end)
+    f.rename = rename
+
     f.progress = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    f.progress:SetPoint("LEFT", who, "RIGHT", 14, 0)
+    f.progress:SetPoint("LEFT", plan, "RIGHT", 12, 0)
     f.bar = CreateFrame("StatusBar", nil, f)
     f.bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
     f.bar:SetStatusBarColor(0.83, 0.63, 0.09)
     f.bar:SetMinMaxValues(0, 1)
-    f.bar:SetSize(2 * SLOT_W + 8, 6)
-    f.bar:SetPoint("TOPLEFT", LEFT_X, -58)
+    f.bar:SetSize(2 * SLOT_W + 16, 6)
+    f.bar:SetPoint("TOPLEFT", LEFT_X, -62)
     f.bar.bg = f.bar:CreateTexture(nil, "BACKGROUND")
     f.bar.bg:SetAllPoints()
     f.bar.bg:SetColorTexture(0, 0, 0, 0.5)
 end
 
-function W:BuildRight(f)
+function W:StartRename()
+    local f = self.frame
+    local plan = QM.Plans:Active(self.key)
+    f.rename:SetText(plan.name)
+    f.rename:Show()
+    f.rename:SetFocus()
+end
+
+function W:PlanMenu(root)
+    local key = self.key
+    root:CreateTitle("Plans of " .. QM:ShortName(key))
+    for i, p in ipairs(QM.Plans:List(key)) do
+        root:CreateRadio(p.name, function(index) return index == QM.Plans:ActiveIndex(key) end,
+            function(index) QM.Plans:SetActive(key, index) end, i)
+    end
+    root:CreateButton("New plan from equipped gear", function()
+        QM.Plans:New(key, "Current gear", "equipped")
+        W:StartRename()
+    end)
+    root:CreateButton("New empty plan", function()
+        QM.Plans:New(key, "New plan")
+        W:StartRename()
+    end)
+    root:CreateButton("Copy this plan", function()
+        QM.Plans:New(key, nil, "copy")
+        W:StartRename()
+    end)
+    root:CreateButton("Rename this plan", function() W:StartRename() end)
+    local active = QM.Plans:Active(key)
+    local delete = root:CreateButton("Delete this plan")
+    delete:CreateButton("Yes, delete " .. active.name, function()
+        QM.Plans:Delete(key, QM.Plans:ActiveIndex(key))
+    end)
+end
+
+-- --------------------------------------------------------------------------
+-- Right side: tabs
+-- --------------------------------------------------------------------------
+
+function W:BuildTabs(f)
+    f.Tabs = {}
+    for i, text in ipairs(self.TABS) do
+        local tab = CreateFrame("Button", "QuartermasterFrameTab" .. i, f, "PanelTabButtonTemplate")
+        tab:SetID(i)
+        tab:SetText(text)
+        if i == 1 then
+            tab:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 12, 2)
+        else
+            tab:SetPoint("LEFT", f.Tabs[i - 1], "RIGHT", 4, 0)
+        end
+        tab:SetScript("OnClick", function(t) W:SelectTab(t:GetID()) end)
+        f.Tabs[i] = tab
+    end
+    PanelTemplates_SetNumTabs(f, #f.Tabs)
+end
+
+function W:BuildList(f)
+    f.heading = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    f.heading:SetJustifyH("LEFT")
+
+    f.rows = {}
+    for i = 1, MAX_ROWS do
+        local b = newItemButton(f, "QuartermasterRow" .. i, RIGHT_W, ROW_H)
+        b:SetScript("OnClick", function(btn, mouse)
+            local item = btn.item
+            if item and item.onClick then item.onClick(mouse) end
+        end)
+        b:SetScript("OnEnter", function(btn)
+            local item = btn.item
+            if item and item.itemID then W:ItemTooltip(btn, item.itemID, item.hint, item.slotID) end
+        end)
+        f.rows[i] = b
+    end
+    f:EnableMouseWheel(true)
+    f:SetScript("OnMouseWheel", function(_, delta) W:Scroll(delta < 0 and 1 or -1) end)
+
+    f.info = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.info:SetJustifyH("LEFT")
+    f.info:SetJustifyV("TOP")
+    f.info:SetSpacing(2)
+end
+
+function W:BuildSlotTab(f)
     local box = CreateFrame("EditBox", "QuartermasterSearch", f, "SearchBoxTemplate")
-    box:SetSize(RIGHT_W - 110, 20)
+    box:SetSize(RIGHT_W - 96, 20)
     box:SetPoint("TOPLEFT", RIGHT_X + 6, -32)
     box:SetAutoFocus(false)
     box:HookScript("OnTextChanged", function() W:QueueSearch() end)
@@ -247,39 +414,84 @@ function W:BuildRight(f)
     only.label:SetText("This slot")
     f.slotOnly = only
 
-    f.heading = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    f.heading:SetPoint("TOPLEFT", RIGHT_X + 4, LIST_Y + 2)
-    f.heading:SetPoint("RIGHT", -16, 0)
-    f.heading:SetJustifyH("LEFT")
-
-    f.rows = {}
-    for i = 1, LIST_ROWS do
-        local b = newItemButton(f, "QuartermasterRow" .. i, RIGHT_W, ROW_H)
-        b:SetPoint("TOPLEFT", RIGHT_X, LIST_Y - 16 - (i - 1) * ROW_H)
-        b:SetScript("OnClick", function(btn, mouse)
-            local item = btn.item
-            if item and item.onClick then item.onClick(mouse) end
-        end)
-        b:SetScript("OnEnter", function(btn)
-            local item = btn.item
-            if item then W:ItemTooltip(btn, item.itemID, item.hint) end
-        end)
-        f.rows[i] = b
+    -- A note per slot of the plan: the enchant, a reminder.
+    f.noteLabel = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    f.noteLabel:SetPoint("BOTTOMLEFT", RIGHT_X + 4, 44)
+    f.noteLabel:SetText("Note for this slot (enchant, reminder)")
+    local note = CreateFrame("EditBox", "QuartermasterNote", f, "InputBoxTemplate")
+    note:SetSize(RIGHT_W - 12, 20)
+    note:SetPoint("BOTTOMLEFT", RIGHT_X + 10, 18)
+    note:SetAutoFocus(false)
+    note:SetMaxLetters(80)
+    local function save(b)
+        QM.Plans:SetNote(W.key, W.slotID, b:GetText())
     end
-    f:EnableMouseWheel(true)
-    f:SetScript("OnMouseWheel", function(_, delta) W:Scroll(delta < 0 and 1 or -1) end)
+    note:SetScript("OnEnterPressed", function(b) save(b) b:ClearFocus() end)
+    note:SetScript("OnEditFocusLost", save)
+    note:SetScript("OnEscapePressed", function(b) b:ClearFocus() end)
+    f.note = note
+end
 
-    f.info = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    f.info:SetPoint("LEFT", RIGHT_X + 4, 0)
-    f.info:SetPoint("RIGHT", -16, 0)
-    f.info:SetJustifyH("LEFT")
-    f.info:SetJustifyV("TOP")
-    f.info:SetSpacing(2)
+-- One row of the stats table: focus mark, stat, now, plan, change.
+local function newStatRow(parent, i)
+    local r = CreateFrame("Button", "QuartermasterStat" .. i, parent)
+    r:SetSize(RIGHT_W, STAT_H)
+    r.mark = r:CreateTexture(nil, "ARTWORK")
+    r.mark:SetAtlas("PetJournal-FavoritesIcon")
+    r.mark:SetSize(14, 14)
+    r.mark:SetPoint("LEFT", 2, 0)
+    r.label = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    r.label:SetPoint("LEFT", 20, 0)
+    r.label:SetWidth(RIGHT_W - 170)
+    r.label:SetJustifyH("LEFT")
+    r.label:SetWordWrap(false)
+    local function col(x)
+        local fs = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        fs:SetPoint("RIGHT", r, "RIGHT", x, 0)
+        fs:SetWidth(50)
+        fs:SetJustifyH("RIGHT")
+        return fs
+    end
+    r.now, r.plan, r.delta = col(-110), col(-56), col(-4)
+    r:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+    r:SetScript("OnClick", function(row)
+        if row.stat then QM.Plans:ToggleFocus(W.key, row.stat.key) end
+    end)
+    r:SetScript("OnEnter", function(row)
+        if not row.stat then return end
+        textTooltip(row, row.stat.label, row.stat.focus and "Click: stop focusing on this stat"
+            or "Click: focus on this stat. Focus stats stay at the top and are what this plan is for.")
+    end)
+    r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return r
+end
 
-    f.altsButton = CreateFrame("Button", "QuartermasterAltsButton", f, "UIPanelButtonTemplate")
-    f.altsButton:SetSize(RIGHT_W - 8, 22)
-    f.altsButton:SetPoint("BOTTOMLEFT", RIGHT_X + 4, 14)
-    f.altsButton:SetScript("OnClick", function() W:SetMode(W.mode == "alts" and "slot" or "alts") end)
+function W:BuildStatsTab(f)
+    local head = CreateFrame("Frame", nil, f)
+    head:SetSize(RIGHT_W, STAT_H)
+    head:SetPoint("TOPLEFT", RIGHT_X, -52)
+    local function col(text, x, justify)
+        local fs = head:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        if justify == "LEFT" then
+            fs:SetPoint("LEFT", x, 0)
+        else
+            fs:SetPoint("RIGHT", head, "RIGHT", x, 0)
+            fs:SetWidth(50)
+        end
+        fs:SetJustifyH(justify)
+        fs:SetText(text)
+    end
+    col("Stat (item stats)", 20, "LEFT")
+    col("Now", -110, "RIGHT")
+    col("Plan", -56, "RIGHT")
+    col("Change", -4, "RIGHT")
+    f.statHead = head
+    f.statRows = {}
+    for i = 1, STAT_ROWS do
+        local r = newStatRow(f, i)
+        r:SetPoint("TOPLEFT", RIGHT_X, -52 - i * STAT_H)
+        f.statRows[i] = r
+    end
 end
 
 function W:Build()
@@ -314,13 +526,17 @@ function W:Build()
         W:GamepadFocus(frame, false)
         QM.Choice:Close()
         GameTooltip:Hide()
+        frame.rename:Hide()
     end)
     -- Escape closes it, like the game's own windows.
     table.insert(UISpecialFrames, "QuartermasterFrame")
 
     self:BuildHeader(f)
     self:BuildSlots(f)
-    self:BuildRight(f)
+    self:BuildList(f)
+    self:BuildSlotTab(f)
+    self:BuildStatsTab(f)
+    self:BuildTabs(f)
 end
 
 -- Hand the window to Forever's gamepad navigation: D-pad between slots and
@@ -339,7 +555,7 @@ end
 -- State
 -- --------------------------------------------------------------------------
 
-W.mode = "slot"    -- "slot" (selected slot), "search" (results), "alts"
+W.tab = 1
 W.offset = 0
 
 function W:CharLabel(key)
@@ -352,30 +568,37 @@ end
 function W:ShowChar(key)
     self.key = key
     self.offset = 0
+    if self.frame then self.frame.rename:Hide() end
+    self:Refresh()
+end
+
+function W:SelectTab(id)
+    self.tab = id
+    self.offset = 0
+    QM.Choice:Close()
     self:Refresh()
 end
 
 function W:Select(slotID)
     self.slotID = slotID
     self.offset = 0
-    if self.mode == "alts" then self.mode = "slot" end
-    if self.mode == "search" and QM.db.settings.searchSlotOnly then
+    self.tab = 1
+    if self.results and QM.db.settings.searchSlotOnly then
         self:RunSearch()
     else
         self:Refresh()
     end
 end
 
-function W:SetMode(mode)
-    self.mode = mode
-    self.offset = 0
-    self:Refresh()
+function W:RowCount()
+    return self.tab == 1 and SLOT_ROWS or MAX_ROWS
 end
 
 function W:Scroll(step)
-    local n = #(self.items or {})
-    self.offset = math.max(0, math.min(self.offset + step, n - LIST_ROWS))
-    self:DrawList()
+    local n = self.tab == 2 and #(self.statList or {}) or #(self.items or {})
+    local shown = self.tab == 2 and STAT_ROWS or self:RowCount()
+    self.offset = math.max(0, math.min(self.offset + step, n - shown))
+    self:Refresh()
 end
 
 -- Search as you type, a moment after the last key.
@@ -388,15 +611,13 @@ function W:QueueSearch()
 end
 
 function W:RunSearch()
-    local f = self.frame
-    local text = f and f.search:GetText() or ""
+    local text = self.frame and self.frame.search:GetText() or ""
     if #text < 2 and not QM.Search:ParseItem(text) then
-        self.results = nil
-        if self.mode == "search" then self.mode = "slot" end
+        self.results, self.searching = nil, false
         self:Refresh()
         return
     end
-    self.mode = "search"
+    self.tab = 1
     self.offset = 0
     self.searchNote = nil
     local opts = { slotID = QM.db.settings.searchSlotOnly and self.slotID or nil }
@@ -416,54 +637,8 @@ function W:RunSearch()
 end
 
 -- --------------------------------------------------------------------------
--- Drawing
+-- Content for each tab
 -- --------------------------------------------------------------------------
-
-function W:DrawSlots()
-    local f = self.frame
-    for _, row in ipairs(QM.Wishlist:Rows(self.key)) do
-        local b = f.slots[row.slotID]
-        b.selected:SetShown(row.slotID == self.slotID)
-        if row.pick then
-            showItem(b, row.pick)
-            b.sub:SetText(row.slot .. " · " .. QM.Wishlist:StatusText(row.status, row.from))
-            b.backups:SetText(#row.items > 1 and ("+" .. (#row.items - 1)) or "")
-        else
-            b.icon:SetTexture(emptyIcon(row.slotID))
-            b.icon:SetDesaturated(true)
-            b.border:Hide()
-            b.name:SetText(row.slot)
-            b.name:SetTextColor(0.5, 0.5, 0.5)
-            b.sub:SetText("")
-            b.backups:SetText("")
-        end
-    end
-    local total, done, pct = QM.Wishlist:Progress(self.key)
-    f.who:SetText(self:CharLabel(self.key))
-    f.progress:SetText(total > 0 and string.format("%d of %d BiS farmed · %d%%", done, total, pct)
-        or "No BiS chosen yet")
-    f.bar:SetValue(total > 0 and done / total or 0)
-end
-
--- Fill the right side's rows from self.items:
--- { { itemID, sub, onClick(mouseButton), hint } }
-function W:DrawList()
-    local f = self.frame
-    local items = self.items or {}
-    for i, b in ipairs(f.rows) do
-        local item = items[i + self.offset]
-        b.item = item
-        b:SetShown(item ~= nil)
-        if item then
-            showItem(b, item.itemID)
-            b.sub:SetText(item.sub or "")
-        end
-    end
-    local shown = math.min(LIST_ROWS, #items)
-    f.info:ClearAllPoints()
-    f.info:SetPoint("TOPLEFT", RIGHT_X + 4, LIST_Y - 24 - shown * ROW_H)
-    f.info:SetPoint("RIGHT", -16, 0)
-end
 
 local function sourceLine(itemID, drops)
     if drops and drops[1] then
@@ -481,7 +656,7 @@ function W:SlotItems()
         local status, from = QM.Wishlist:Status(key, itemID)
         local label = i == 1 and "BiS" or ("Alternative " .. (i - 1))
         items[#items + 1] = {
-            itemID = itemID,
+            itemID = itemID, slotID = slotID,
             sub = label .. " · " .. QM.Wishlist:StatusText(status, from),
             hint = i == 1 and "Right-click: remove" or "Click: make it the BiS. Right-click: remove",
             onClick = function(mouse)
@@ -497,24 +672,32 @@ function W:SlotItems()
 end
 
 function W:SlotInfo()
-    local list = QM.Wishlist:Get(self.key, self.slotID)
-    local pick = list[1]
-    if not pick then
+    local bis = QM.Wishlist:Get(self.key, self.slotID)[1]
+    if not bis then
         return "No BiS for this slot yet. Type a name above, shift-click an item into the box, "
             .. "or drop an item on the slot."
     end
     local lines = {}
-    local sources = QM.Sources:Get(pick)
+    local sources = QM.Sources:Get(bis)
     if #sources > 0 then
-        lines[#lines + 1] = "|cffffd100Where to get it|r"
+        lines[#lines + 1] = GOLD .. "Where to get it|r"
         for _, l in ipairs(sources) do lines[#lines + 1] = l.text end
     else
-        lines[#lines + 1] = "|cffffd100Where to get it|r unknown yet: search its name to ask the Adventure Guide."
+        lines[#lines + 1] = GOLD .. "Where to get it|r not known yet: search its name to ask the Adventure Guide."
     end
-    local _, _, _, link = self:ItemInfo(pick)
-    for _, c in ipairs(link and QM.Compare:ForChar(self.key, link) or {}) do
+    local _, _, _, link = self:ItemInfo(bis)
+    for _, c in ipairs(QM.Compare:ForChar(self.key, link or ("item:" .. bis))) do
         if #c.delta > 0 then
-            lines[#lines + 1] = "|cffffd100vs " .. QM.Slots:Name(c.slotID) .. "|r " .. QM.Compare:Format(c.delta, 6)
+            lines[#lines + 1] = GOLD .. "vs " .. QM.Slots:Name(c.slotID) .. "|r " .. QM.Compare:Format(c.delta, 6)
+        end
+    end
+    local setID, setName = QM.Stats:SetOf(bis)
+    if setID then
+        for _, s in ipairs(QM.Stats:Sets(self.key)) do
+            if s.setID == setID then
+                lines[#lines + 1] = string.format("%sSet|r %s: %d in this plan, %d worn now", GOLD,
+                    setName or s.name, s.plan, s.now)
+            end
         end
     end
     return table.concat(lines, "\n")
@@ -548,6 +731,23 @@ function W:SearchItems()
     return items
 end
 
+function W:FarmItems()
+    local items = {}
+    for _, g in ipairs(QM.Farm:Groups(self.key)) do
+        items[#items + 1] = { header = g.title,
+            sub = #g.items == 1 and "1 item" or (#g.items .. " items") }
+        for _, it in ipairs(g.items) do
+            items[#items + 1] = {
+                itemID = it.itemID, slotID = it.slotID,
+                sub = QM.Slots:Name(it.slotID) .. (it.detail and (" · " .. it.detail) or ""),
+                hint = "Click: show this slot",
+                onClick = function() self:Select(it.slotID) end,
+            }
+        end
+    end
+    return items
+end
+
 function W:AltsItems()
     local items = {}
     for _, g in ipairs(QM.Alts:GiveAway(self.key)) do
@@ -559,7 +759,7 @@ function W:AltsItems()
     end
     for _, w in ipairs(QM.Alts:Waiting(self.key)) do
         items[#items + 1] = {
-            itemID = w.itemID,
+            itemID = w.itemID, slotID = w.slotID,
             sub = string.format("for %s: %s", QM.Slots:Name(w.slotID),
                 w.from == "Warband bank" and "in the Warband bank" or ("on " .. QM:ShortName(w.from))),
         }
@@ -567,37 +767,164 @@ function W:AltsItems()
     return items
 end
 
+-- --------------------------------------------------------------------------
+-- Drawing
+-- --------------------------------------------------------------------------
+
+function W:DrawHeader()
+    local f = self.frame
+    local plan = QM.Plans:Active(self.key)
+    f.who:SetText(self:CharLabel(self.key))
+    f.plan:SetText(plan.name)
+    local total, done, pct = QM.Wishlist:Progress(self.key)
+    f.progress:SetText(total > 0 and string.format("%d of %d BiS farmed · %d%%", done, total, pct)
+        or "No BiS chosen yet")
+    f.bar:SetValue(total > 0 and done / total or 0)
+end
+
+function W:DrawSlots()
+    local f = self.frame
+    local notes = QM.Plans:Active(self.key).notes
+    for _, row in ipairs(QM.Wishlist:Rows(self.key)) do
+        local b = f.slots[row.slotID]
+        b.selected:SetShown(row.slotID == self.slotID)
+        if row.pick then
+            showItem(b, row.pick)
+            b.sub:SetText(row.slot .. " · " .. QM.Wishlist:StatusText(row.status, row.from))
+            b.badge:SetText(#row.items > 1 and ("+" .. (#row.items - 1)) or "")
+        else
+            b.icon:SetTexture(emptyIcon(row.slotID))
+            b.icon:SetDesaturated(true)
+            b.icon:Show()
+            b.iconFrame:Show()
+            b.name:SetText(row.slot)
+            b.name:SetTextColor(0.5, 0.5, 0.5)
+            b.sub:SetText(notes[row.slotID] and "note" or "")
+            b.badge:SetText("")
+        end
+    end
+end
+
+-- Fill the list rows from self.items, from y down.
+function W:DrawList(y)
+    local f = self.frame
+    local items = self.items or {}
+    local count = self:RowCount()
+    for i, b in ipairs(f.rows) do
+        local item = i <= count and items[i + self.offset] or nil
+        b.item = item
+        b:SetShown(item ~= nil)
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", RIGHT_X, y - (i - 1) * ROW_H)
+        if item and item.header then
+            showHeader(b, item.header, item.sub)
+        elseif item then
+            showItem(b, item.itemID)
+            b.sub:SetText(item.sub or "")
+        end
+    end
+    local shown = math.max(0, math.min(count, #items - self.offset))
+    f.info:ClearAllPoints()
+    f.info:SetPoint("TOPLEFT", RIGHT_X + 4, y - shown * ROW_H - 8)
+    f.info:SetPoint("RIGHT", -18, 0)
+end
+
+function W:DrawStats()
+    local f = self.frame
+    self.statList = QM.Stats:Rows(self.key)
+    for i, r in ipairs(f.statRows) do
+        local s = self.statList[i + self.offset]
+        r.stat = s
+        r:SetShown(s ~= nil)
+        if s then
+            r.mark:SetDesaturated(not s.focus)
+            r.mark:SetAlpha(s.focus and 1 or 0.25)
+            r.label:SetText(s.label)
+            if s.focus then r.label:SetTextColor(1, 0.82, 0) else r.label:SetTextColor(0.9, 0.9, 0.9) end
+            r.now:SetText(QM.Stats:Format(s.now))
+            r.plan:SetText(QM.Stats:Format(s.plan))
+            r.delta:SetText(s.delta == 0 and "" or QM.Stats:Format(s.delta, true))
+            if s.delta > 0 then
+                r.delta:SetTextColor(0.13, 1, 0.13)
+            elseif s.delta < 0 then
+                r.delta:SetTextColor(1, 0.25, 0.25)
+            else
+                r.delta:SetTextColor(1, 1, 1)
+            end
+        end
+    end
+    local lines = {}
+    if #self.statList == 0 then
+        lines[#lines + 1] = "No item stats yet: choose some BiS items, or log in on this character once."
+    end
+    local sets = QM.Stats:Sets(self.key)
+    if #sets > 0 then
+        lines[#lines + 1] = GOLD .. "Item sets|r (bonuses aren't in the numbers above)"
+        for _, s in ipairs(sets) do
+            lines[#lines + 1] = string.format("%s: %d in plan, %d now", s.name, s.plan, s.now)
+        end
+    end
+    lines[#lines + 1] = "|cff999999Item stats only: set bonuses, enchants, procs and bonuses against "
+        .. "certain enemies or in certain zones are not counted.|r"
+    local shown = math.max(0, math.min(STAT_ROWS, #self.statList - self.offset))
+    f.info:ClearAllPoints()
+    f.info:SetPoint("TOPLEFT", RIGHT_X + 4, -52 - (shown + 1) * STAT_H - 8)
+    f.info:SetPoint("RIGHT", -18, 0)
+    f.info:SetText(table.concat(lines, "\n"))
+end
+
 function W:Refresh()
     local f = self.frame
     if not f or not f:IsShown() then return end
     self.key = self.key or QM.me
     self.slotID = self.slotID or 1
+    PanelTemplates_SetTab(f, self.tab)
+    self:DrawHeader()
     self:DrawSlots()
 
-    local giveCount = #QM.Alts:GiveAway(self.key)
-    f.altsButton:SetText(self.mode == "alts" and "Back to the slot"
-        or giveCount > 0 and string.format("BoE for your other characters (%d)", giveCount)
-        or "Gear between your characters")
+    local slotTab, statsTab = self.tab == 1, self.tab == 2
+    local searching = slotTab and self.results ~= nil
+    f.search:SetShown(slotTab)
+    f.slotOnly:SetShown(slotTab)
+    f.noteLabel:SetShown(slotTab and not searching)
+    f.note:SetShown(slotTab and not searching)
+    f.statHead:SetShown(statsTab)
+    for _, r in ipairs(f.statRows) do r:SetShown(false) end
+    f.heading:ClearAllPoints()
+    f.heading:SetPoint("TOPLEFT", RIGHT_X + 4, slotTab and -60 or -34)
+    f.heading:SetPoint("RIGHT", -18, 0)
 
     local slotName = QM.Slots:Name(self.slotID)
-    if self.mode == "search" then
+    if statsTab then
+        self.items = {}
+        self:DrawList(-60)
+        f.heading:SetText("Stats now and with " .. QM.Plans:Active(self.key).name)
+        self:DrawStats()
+        return
+    end
+    if searching then
         self.items = self:SearchItems()
         local where = QM.db.settings.searchSlotOnly and (" for " .. slotName) or ""
         f.heading:SetText(#self.items .. " found" .. where .. (self.searching and "…" or ""))
         f.info:SetText(self.searchNote and ("|cff999999Boss drops not searched: " .. self.searchNote .. "|r") or "")
-    elseif self.mode == "alts" then
-        self.items = self:AltsItems()
-        f.heading:SetText("Gear to pass between characters")
-        f.info:SetText(#self.items == 0 and "Nothing to pass on: no unbound (BoE) gear that another character wants."
-            or "Unbound gear only (BoE not yet equipped). Mail works within the same ruleset and faction; "
-                .. "otherwise only the Warband bank, if your account has one.")
-    else
+    elseif slotTab then
         self.items = self:SlotItems()
         f.heading:SetText(slotName)
         f.info:SetText(self:SlotInfo())
+        if not f.note:HasFocus() then f.note:SetText(QM.Plans:Note(self.key, self.slotID) or "") end
+    elseif self.tab == 3 then
+        self.items = self:FarmItems()
+        f.heading:SetText("Still to farm for " .. QM.Plans:Active(self.key).name)
+        f.info:SetText(#self.items == 0 and "Nothing left to farm: every BiS of this plan is yours." or "")
+    else
+        self.items = self:AltsItems()
+        f.heading:SetText("Gear to pass between your characters")
+        f.info:SetText(#self.items == 0 and "Nothing to pass on: no unbound (BoE) gear that another character wants."
+            or "Unbound gear only (BoE not yet equipped). Mail works within the same ruleset and faction; "
+                .. "otherwise only the Warband bank, if your account has one.")
     end
-    self.offset = math.max(0, math.min(self.offset, #self.items - LIST_ROWS))
-    self:DrawList()
+    self.offset = math.max(0, math.min(self.offset, #self.items - self:RowCount()))
+    self:DrawList(slotTab and -76 or -50)
 end
 
 function W:SetShown(show)

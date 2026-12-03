@@ -42,6 +42,8 @@ files["addon/Quartermaster"] = {
         "GetServerTime",
         "hooksecurefunc",
         "InCombatLockdown",
+        "PanelTemplates_SetNumTabs",
+        "PanelTemplates_SetTab",
         "TooltipDataProcessor",
         "UIParent",
         "UISpecialFrames",

@@ -15,7 +15,9 @@ function Tooltip:Lines(itemID)
             local rank = w.rank == 1 and "BiS" or ("alternative " .. (w.rank - 1))
             local status = QM.Wishlist:Status(w.key, itemID)
             local have = (status == "equipped" or status == "bags" or status == "bank") and " (have it)" or ""
-            out[#out + 1] = string.format("Wanted by %s: %s, %s%s", who, QM.Slots:Name(w.slotID), rank, have)
+            -- Name the plan when the character has more than one.
+            local plan = #QM.Plans:List(w.key) > 1 and (" (" .. w.plan .. ")") or ""
+            out[#out + 1] = string.format("Wanted by %s%s: %s, %s%s", who, plan, QM.Slots:Name(w.slotID), rank, have)
         end
     end
     return out

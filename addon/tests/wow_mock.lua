@@ -31,6 +31,7 @@ function M.reset()
     M.cursor = nil
     M.focus = nil
     M.tip = { lines = {} }
+    M.sets = {}
 end
 
 function M.link(id)
@@ -117,6 +118,10 @@ function Methods:GetPoint()
 end
 function Methods:CreateTexture() return M.widget("Texture", nil, self) end
 function Methods:CreateFontString() return M.widget("FontString", nil, self) end
+function Methods:CreateMaskTexture() return M.widget("MaskTexture", nil, self) end
+function Methods:SetID(id) self.id = id end
+function Methods:GetID() return self.id end
+function Methods:SetAlpha(a) self.alpha = a end
 function Methods:IsMouseOver() return false end
 
 local meta = {
@@ -169,6 +174,8 @@ function M.install(G)
     G.CreateFrame = function(kind, name, parent) return M.widget(kind, name, parent) end
     G.UIParent = M.widget("Frame", "UIParent")
     G.UISpecialFrames = {}
+    G.PanelTemplates_SetNumTabs = function(f, n) f.numTabs = n end
+    G.PanelTemplates_SetTab = function(f, id) f.selectedTab = id end
     G.hooksecurefunc = function(t, name, fn)
         local orig = t[name]
         t[name] = function(...)
@@ -219,10 +226,13 @@ function M.install(G)
             return id, "Armor", "Misc", it.equipLoc, 0, 4, 0
         end,
         GetItemInfo = function(id)
-            local it = M.items[id]
+            if type(id) == "string" then id = tonumber(id:match("item:(%d+)")) end
+            local it = id and M.items[id]
             if not it then return nil end
-            return it.name, M.link(id), it.quality or 3, 60, 55, "Armor", "Misc", 1, it.equipLoc
+            return it.name, M.link(id), it.quality or 3, 60, 55, "Armor", "Misc", 1, it.equipLoc,
+                0, 0, 4, 0, it.bind or 2, 0, it.setID, false
         end,
+        GetItemSetInfo = function(setID) return M.sets[setID] end,
         IsEquippableItem = function(id)
             local it = M.items[id]
             return it ~= nil and it.equipLoc ~= nil and it.equipLoc ~= ""

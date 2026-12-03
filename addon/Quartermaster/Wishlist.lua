@@ -1,4 +1,4 @@
--- Quartermaster: each character's wishlist.
+-- Quartermaster: the items of a character's active plan (see Plans.lua).
 --
 -- One list per slot: the first item is the BiS (best in slot), the rest
 -- are alternatives in order. A slot counts as done when you own the BiS:
@@ -17,7 +17,7 @@ end
 function Wishlist:DefaultSlot(key, itemID)
     local slots = QM.Slots:ForItem(itemID)
     if not slots then return nil end
-    local wish = QM:Char(key).wish
+    local wish = QM.Plans:Slots(key)
     for _, id in ipairs(slots) do
         if wish[id] and indexOf(wish[id], itemID) then return id end
     end
@@ -37,7 +37,7 @@ function Wishlist:Add(key, itemID, slotID, asBackup)
     if not indexOf(fits, slotID) then
         return nil, "doesn't go in " .. QM.Slots:Name(slotID)
     end
-    local wish = QM:Char(key).wish
+    local wish = QM.Plans:Slots(key)
     wish[slotID] = wish[slotID] or {}
     local list = wish[slotID]
     local at = indexOf(list, itemID)
@@ -56,7 +56,7 @@ end
 
 -- Remove an item from one slot, or from every slot.
 function Wishlist:Remove(key, itemID, slotID)
-    local wish = QM:Char(key).wish
+    local wish = QM.Plans:Slots(key)
     local removed = false
     for id, list in pairs(wish) do
         if not slotID or id == slotID then
@@ -70,14 +70,14 @@ function Wishlist:Remove(key, itemID, slotID)
 end
 
 function Wishlist:Clear(key, slotID)
-    local wish = QM:Char(key).wish
+    local wish = QM.Plans:Slots(key)
     if slotID then wish[slotID] = nil else wipe(wish) end
     QM:Fire("WISHLIST_CHANGED", key)
 end
 
 function Wishlist:Get(key, slotID)
-    local c = QM.db.chars[key]
-    return c and c.wish[slotID] or {}
+    local plan = QM.Plans:Active(key, true)
+    return plan and plan.slots[slotID] or {}
 end
 
 -- Status of one item for one character:
@@ -153,14 +153,31 @@ function Wishlist:Progress(key)
     return total, done, pct
 end
 
--- Every character that has an item on their list:
--- { { key, slotID, rank }, ... } with rank 1 = the BiS.
+-- Every character that has an item in any of their plans:
+-- { { key, slotID, rank, plan, active }, ... } with rank 1 = the BiS. One
+-- entry per character and slot (the best rank; `plan` names that plan,
+-- `active` says whether it is the character's active plan).
 function Wishlist:WhoWants(itemID)
-    local out = {}
-    for key, c in pairs(QM.db.chars) do
-        for slotID, list in pairs(c.wish or {}) do
-            local at = indexOf(list, itemID)
-            if at then out[#out + 1] = { key = key, slotID = slotID, rank = at } end
+    local out, seen = {}, {}
+    for key in pairs(QM.db.chars) do
+        local activeIndex = QM.Plans:ActiveIndex(key)
+        for i, plan in ipairs(QM.Plans:List(key)) do
+            for slotID, list in pairs(plan.slots) do
+                local at = indexOf(list, itemID)
+                if at then
+                    local id = key .. "#" .. slotID
+                    local w = seen[id]
+                    local better = not w or at < w.rank or (at == w.rank and i == activeIndex)
+                    if better then
+                        if not w then
+                            w = { key = key, slotID = slotID }
+                            seen[id] = w
+                            out[#out + 1] = w
+                        end
+                        w.rank, w.plan, w.active = at, plan.name, i == activeIndex
+                    end
+                end
+            end
         end
     end
     table.sort(out, function(a, b)

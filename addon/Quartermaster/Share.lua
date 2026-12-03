@@ -49,7 +49,7 @@ end
 function Share:Import(key, text)
     local list, err = self:Parse(text)
     if not list then return nil, err end
-    local wish = QM:Char(key).wish
+    local wish = QM.Plans:Slots(key)
     wipe(wish)
     local n, skipped = 0, 0
     for slotID, ids in pairs(list) do

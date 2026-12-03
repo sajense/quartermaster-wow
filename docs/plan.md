@@ -79,21 +79,20 @@ Every character's wishlist and gear are saved account-wide, so:
 
 ## Phases
 
-1. **Core (this commit).** Data model, scanning, wishlist per slot with
-   alternatives, progress, BoE-to-alt matching, tooltip lines, stat diff,
-   journal search + bundled index search, share strings, slash commands,
-   headless tests.
-2. **Window (done, untested in game).** A character-sheet-style panel: 16
-   slots in two columns like the paper doll, icon + name + status (equipped /
-   bags / bank / on an alt), the progress bar, a character list (alts can
-   be edited too, handy for a BoE you just found for one), the search box
-   with results, and the alts view. Handed to Forever's gamepad navigation
-   like DeckHand's window; the character list is `Choice.lua`, since menus
-   opened by add-ons are blocked in gamepad mode.
-3. **Data.** Item index workflow, source table, sheet import.
-4. **Nice to have.** Loot alert when a wishlist item drops or comes up for
-   a roll, Decky installer like the other two, presets to share
-   ("Hunter pre-raid").
+1. **Core.** Data model, scanning, BiS + alternatives per slot, progress,
+   BoE-to-alt matching, tooltip lines, stat diff, journal search + bundled
+   index search, share strings, slash commands, headless tests. Done.
+2. **Window.** Paper-doll slots, character list, search. Done.
+3. **Planning (done, untested in game).** After the Forever gear research
+   (docs/forever-gear.md): several plans per character (empty, from
+   equipped gear, or a copy), a Stats tab (now vs plan, focus stats, item
+   sets), a Farm tab (missing BiS by source), a note per slot for
+   enchants, the Ranged slot, surnames and rulesets. Tabs, and action-bar
+   art for icons and the slot columns.
+4. **Data.** Item index workflow, source table, sheet import.
+5. **Nice to have.** Loot alert when a planned item drops or comes up for
+   a roll; Decky installer like the other two; class/spec presets to
+   share; set bonus text in the Stats tab.
 
 ## Open questions
 

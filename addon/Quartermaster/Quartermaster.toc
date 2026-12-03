@@ -16,12 +16,15 @@ Core.lua
 Blocked.lua
 Slots.lua
 Inventory.lua
+Plans.lua
 Wishlist.lua
 Alts.lua
 Journal.lua
 Search.lua
 Sources.lua
 Compare.lua
+Stats.lua
+Farm.lua
 Tooltip.lua
 Share.lua
 Choice.lua

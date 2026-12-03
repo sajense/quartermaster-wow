@@ -32,7 +32,7 @@ QM.copyDefaults = copyDefaults
 
 local function newChar()
     return {
-        wish = {},         -- [slotID] = { itemID, itemID, ... }; first is the BiS, rest are alternatives
+        activePlan = 1,    -- which of .plans (see Plans.lua) is shown
         equipped = {},     -- [slotID] = itemID
         links = {},        -- [slotID] = item link (for stat comparison)
         bags = {},         -- [itemID] = { n = count, free = unbound count }

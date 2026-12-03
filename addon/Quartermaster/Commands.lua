@@ -17,7 +17,9 @@ local function statusText(status, from) return QM.Wishlist:StatusText(status, fr
 local function showHelp()
     QM:Print("commands:")
     print("  /qm - open or close the window")
-    print("  /qm list [name] - a wishlist in chat (yours, or another character's)")
+    print("  /qm list [name] - the active plan in chat (yours, or another character's)")
+    print("  /qm plans - your plans; /qm plan <name or number> - switch plan")
+    print("  /qm stats - what your plan changes (item stats)")
     print("  /qm add <item link or ID> [slot] - make it the BiS for that slot")
     print("  /qm alternative <item link or ID> [slot] - add it as an alternative to the BiS")
     print("  /qm remove <item link or ID>")
@@ -152,6 +154,36 @@ commands.alts = function()
     for _, w in ipairs(waiting) do
         QM:Print("%s for your %s is %s", QM:ItemText(w.itemID), QM.Slots:Name(w.slotID),
             w.from == "Warband bank" and "in the Warband bank" or ("on " .. QM:ShortName(w.from)))
+    end
+end
+
+commands.plans = function()
+    local active = QM.Plans:ActiveIndex(QM.me)
+    for i, p in ipairs(QM.Plans:List(QM.me)) do
+        print(string.format("  %d. %s%s", i, p.name, i == active and " (active)" or ""))
+    end
+end
+
+commands.plan = function(arg)
+    local plans = QM.Plans:List(QM.me)
+    local index = tonumber(arg)
+    if not index then
+        for i, p in ipairs(plans) do
+            if p.name:lower() == (arg or ""):lower() then index = i end
+        end
+    end
+    if not index or not plans[index] then QM:Print("no plan %s, see /qm plans", arg or "") return end
+    QM.Plans:SetActive(QM.me, index)
+    QM:Print("plan: %s", plans[index].name)
+end
+
+commands.stats = function()
+    local rows = QM.Stats:Rows(QM.me)
+    if #rows == 0 then QM:Print("no item stats yet") return end
+    QM:Print("%s: now -> plan", QM.Plans:Active(QM.me).name)
+    for _, r in ipairs(rows) do
+        print(string.format("  %s%s: %s -> %s%s", r.focus and "* " or "", r.label, QM.Stats:Format(r.now),
+            QM.Stats:Format(r.plan), r.delta ~= 0 and (" (" .. QM.Stats:Format(r.delta, true) .. ")") or ""))
     end
 end
 

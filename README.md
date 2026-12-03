@@ -1,61 +1,68 @@
 # Quartermaster
 
-Gear wishlists for World of Warcraft: Forever. Choose the best-in-slot (BiS) item
-for each slot, with alternatives, on every character. Quartermaster keeps track of
-which ones you already have, what each would change compared with what you
-wear, where to get it, and which of your characters could use a
-bind-on-equip item you just picked up.
+Gear planning for World of Warcraft: Forever. Plan the gear you want for
+each character (one plan or several: pre-raid, tank, leveling), see what
+each plan does to your stats, where every missing piece comes from, and
+which of your characters can use a bind-on-equip item you just picked up.
 
-Class-neutral: any class, any spec, any goal (pre-raid, leveling, a
-transmog set). It's a best-in-slot spreadsheet that lives in the game and
-updates itself.
+Class-neutral: any class, any spec, any goal. It's the best-in-slot
+spreadsheet, inside the game, kept up to date by the game.
 
-> **Early days:** not tested in game yet. See [docs/plan.md](docs/plan.md).
+> **Early days:** not tested in game yet. See [docs/plan.md](docs/plan.md)
+> and, for how gear works in Forever, [docs/forever-gear.md](docs/forever-gear.md).
 
 ## The window
 
-`/qm` or the minimap add-on button opens it.
+`/qm` or the minimap add-on button opens it. Mouse and keyboard first;
+works with a gamepad in Forever's gamepad mode too.
 
-- **Left:** your 17 slots (Ranged included), laid out like the character sheet, each with its
-  BiS and whether you have it (equipped, in bags, in bank, on an alt). The bar
-  on top is your progress. Drop an item from your bags on a slot to make it
-  the BiS.
-- **Right:** the selected slot's BiS and alternatives, where to get the BiS and
-  what it would change. Click an alternative to make it the BiS, right-click to
-  remove it.
-- **Search:** type a name, or shift-click an item into the box. Click a
-  result to make it the BiS, right-click to add it as an alternative. "This slot"
-  limits results to the selected slot.
-- **Characters:** the button at the top left switches to any of your
-  characters. Their lists can be edited from here too.
-- **BoE for your other characters:** the button at the bottom lists unbound
-  gear you carry that another character wants, and gear waiting for you.
+- **Top:** the character (any of yours, editable from any of them) and
+  its plan. The plan menu makes a new plan from the gear you wear now, an
+  empty one, or a copy to try changes on; rename or delete it there too.
+  The bar shows how much of the plan you've farmed.
+- **Left:** the 17 slots, laid out like the character sheet (Ranged
+  included), each with its BiS and whether you have it: equipped, in
+  bags, in bank, or on another character. Drop an item from your bags on
+  a slot to make it the BiS.
+- **Slot tab:** search (type a name, or shift-click an item into the box),
+  the slot's BiS and alternatives, where to get the BiS, what it changes
+  against what you wear, its item set, and a note for the slot (the
+  enchant, a reminder).
+- **Stats tab:** every item stat now and with the plan, and the change.
+  Click a stat to focus on it: focus stats stay on top. Item sets in the
+  plan and worn now.
+- **Farm tab:** every BiS you don't have yet, grouped by where it comes
+  from (dungeon, quest, vendor, profession), biggest groups first, and
+  what's waiting on your other characters.
+- **Alts tab:** unbound gear you carry that another character wants, and
+  gear waiting for you.
 
-Works with a gamepad in Forever's gamepad mode.
+The look is Blizzard's own: the standard window, tabs and buttons, item
+icons in action-bar frames, and the action bar's border art around the
+slots.
 
 ## Features
 
-- **Wishlist per slot,** for every character: one BiS plus alternatives in
-  order, for the 17 gear slots (Forever keeps the ranged slot). Rings, trinkets and one-handers fill the
-  free slot on their own.
+- **Plans per character:** several named plans, each with a BiS plus
+  alternatives per slot, notes per slot and its own focus stats.
+- **Stats planner:** item stats now vs with the plan (Forever's unified
+  Hit, Expertise and the rest, with the game's own names). Set bonuses,
+  enchants, procs and situational bonuses aren't item stats, so they're
+  listed or left to the tooltip instead.
 - **Progress** like the spreadsheet: "11 of 17 BiS farmed (65%)". A slot
   counts when you own its BiS: equipped, in your bags or in your bank.
 - **Search** by name, item link or ID. Boss drops come from the game's
   own Adventure Guide, so they match Forever's loot tables, with the boss
   and dungeon for each result.
 - **Where to get it:** boss drops learned from the Adventure Guide, a
-  bundled table for quests, vendors and crafting, and your own notes.
-- **Compare** with what you wear: "+15 Agility, -2 Stamina", against both
-  slots for rings and trinkets.
-- **Alts and BoE gear:** every character's list and gear are saved
+  bundled table for quests, vendors and crafting, and your own notes;
+  gathered into a farm list.
+- **Alts and BoE gear:** every character's plans and gear are saved
   account-wide.
-  - Item tooltips say who wants it: "Wanted by Tank: Back, BiS".
-  - `/qm alts` lists unbound gear in your bags or bank that another of your
-    characters wants and doesn't own yet, and how to send it (mail on the
-    same ruleset and faction, otherwise the Warband bank).
-  - A wishlist item sitting unbound on an alt or in the Warband bank shows
-    as "on Tank".
-- **Share** a list as text: `/qm export`, then `/qm import <text>` on
+  - Item tooltips say who wants it: "Wanted by Tank (Prot): Back, BiS".
+  - Unbound gear another character wants, and how to send it (mail
+    within the same ruleset and faction, otherwise the Warband bank).
+- **Share** a plan as text: `/qm export`, then `/qm import <text>` on
   another character or for a friend.
 
 ## Terms
@@ -84,7 +91,9 @@ Works with a gamepad in Forever's gamepad mode.
 | Command | |
 |---|---|
 | `/qm` | open or close the window |
-| `/qm list [name]` | a wishlist in chat (yours or another character's) |
+| `/qm list [name]` | the active plan in chat (yours or another character's) |
+| `/qm plans` / `/qm plan <name or number>` | list or switch plans |
+| `/qm stats` | what the plan changes, stat by stat |
 | `/qm add <item> [slot]` | make it the BiS (shift-click an item to paste its link) |
 | `/qm alternative <item> [slot]` | add it as an alternative |
 | `/qm remove <item>` | |

@@ -1,0 +1,136 @@
+-- Quartermaster: what a plan does to your stats.
+--
+-- "Now" adds up the stats of what the character wears. "Plan" is the same
+-- character wearing the plan's BiS item in every slot that has one, and
+-- its current gear in the rest. Class-neutral: plain totals of the stats
+-- items carry (Forever's unified Hit, Expertise, Agility, healing, ...),
+-- labelled with the game's own names. Each plan picks the stats it cares
+-- about (focus); those come first.
+--
+-- Not counted (the game doesn't expose them as item stats): set bonuses
+-- (listed separately), on-use and on-hit effects, situational bonuses
+-- ("against Undead", "in Westfall"), enchants.
+
+local _, QM = ...
+local Stats = QM:RegisterModule("Stats", {})
+
+local function itemStats(link)
+    if not link then return {} end
+    local ok, s = pcall(C_Item.GetItemStats, link)
+    return ok and type(s) == "table" and s or {}
+end
+
+-- A link for an item ID the game may not have loaded yet.
+function Stats:LinkFor(itemID)
+    local _, link = C_Item.GetItemInfo(itemID)
+    return link or ("item:" .. itemID)
+end
+
+-- What each slot holds now and in the plan: { [slotID] = { now, plan } } (links).
+function Stats:Layout(key)
+    local c = QM.db.chars[key]
+    local out = {}
+    for _, s in ipairs(QM.Slots.list) do
+        local now = c and c.links and c.links[s.id]
+        local bis = QM.Wishlist:Get(key, s.id)[1]
+        out[s.id] = { now = now, plan = bis and self:LinkFor(bis) or now }
+    end
+    -- A two-hander in the plan's main hand leaves the off hand empty.
+    local mh = QM.Wishlist:Get(key, 16)[1]
+    if mh and not QM.Wishlist:Get(key, 17)[1] then
+        local _, _, _, equipLoc = C_Item.GetItemInfoInstant(mh)
+        if equipLoc == "INVTYPE_2HWEAPON" then out[17].plan = nil end
+    end
+    return out
+end
+
+local function add(total, link)
+    for k, v in pairs(itemStats(link)) do
+        if type(v) == "number" then total[k] = (total[k] or 0) + v end
+    end
+end
+
+function Stats:Totals(key)
+    local now, plan = {}, {}
+    for _, slot in pairs(self:Layout(key)) do
+        add(now, slot.now)
+        add(plan, slot.plan)
+    end
+    return now, plan
+end
+
+local function label(key)
+    local text = _G[key]
+    if type(text) == "string" then return text end
+    return (key:gsub("^ITEM_MOD_", ""):gsub("_SHORT$", ""):gsub("_", " "):lower())
+end
+Stats.Label = label
+
+local function round(v) return math.floor(v * 10 + 0.5) / 10 end
+
+-- { { key, label, now, plan, delta, focus }, ... }: focus stats first,
+-- then biggest change, then by name.
+function Stats:Rows(key)
+    local now, plan = self:Totals(key)
+    local focus = QM.Plans:Focus(key)
+    local keys = {}
+    for k in pairs(now) do keys[k] = true end
+    for k in pairs(plan) do keys[k] = true end
+    for k in pairs(focus) do keys[k] = true end
+    local rows = {}
+    for k in pairs(keys) do
+        local n, p = round(now[k] or 0), round(plan[k] or 0)
+        rows[#rows + 1] = { key = k, label = label(k), now = n, plan = p, delta = round(p - n),
+            focus = focus[k] and true or false }
+    end
+    table.sort(rows, function(a, b)
+        if a.focus ~= b.focus then return a.focus end
+        local da, db = math.abs(a.delta), math.abs(b.delta)
+        if da ~= db then return da > db end
+        return a.label < b.label
+    end)
+    return rows
+end
+
+-- Item sets in the plan and on the character:
+-- { { setID, name, plan = n, now = n }, ... }, most pieces planned first.
+function Stats:Sets(key)
+    local sets, order = {}, {}
+    local function count(link, field)
+        if not link then return end
+        local setID = select(16, C_Item.GetItemInfo(link))
+        if not setID or setID == 0 then return end
+        local s = sets[setID]
+        if not s then
+            local ok, name = pcall(C_Item.GetItemSetInfo, setID)
+            s = { setID = setID, name = ok and name or ("Set " .. setID), plan = 0, now = 0 }
+            sets[setID] = s
+            order[#order + 1] = s
+        end
+        s[field] = s[field] + 1
+    end
+    for _, slot in pairs(self:Layout(key)) do
+        count(slot.now, "now")
+        count(slot.plan, "plan")
+    end
+    table.sort(order, function(a, b)
+        if a.plan ~= b.plan then return a.plan > b.plan end
+        return a.name < b.name
+    end)
+    return order
+end
+
+-- The set an item belongs to, if any: setID, name.
+function Stats:SetOf(itemID)
+    local setID = select(16, C_Item.GetItemInfo(itemID))
+    if not setID or setID == 0 then return nil end
+    local ok, name = pcall(C_Item.GetItemSetInfo, setID)
+    return setID, ok and name or nil
+end
+
+-- "12" / "-3" / "+4.5"
+function Stats:Format(v, signed)
+    local s = v % 1 == 0 and string.format("%d", v) or string.format("%.1f", v)
+    if signed and v > 0 then s = "+" .. s end
+    return s
+end

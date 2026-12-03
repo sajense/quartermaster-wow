@@ -521,7 +521,7 @@ local function slotButton(id) return wow.named["QuartermasterSlot" .. id] end
 local function row(i) return wow.named["QuartermasterRow" .. i] end
 local function shownRows()
     local out = {}
-    for i = 1, 8 do
+    for i = 1, 11 do
         local r = row(i)
         if r and r.shown then out[#out + 1] = r end
     end
@@ -561,7 +561,7 @@ tests["window: slots show pick, status, backups and progress"] = function()
     local head = slotButton(1)
     assert(head.name.text == "Backwood Helm")
     assert(head.sub.text:find("equipped", 1, true))
-    assert(head.backups.text == "+1")
+    assert(head.badge.text == "+1")
     assert(slotButton(15).sub.text:find("in bags", 1, true))
     assert(slotButton(11).sub.text:find("needed", 1, true))
     local legs = slotButton(7)
@@ -696,15 +696,13 @@ tests["window: alts view lists BoE gear and redraws when bags change"] = functio
     QM.Wishlist:Add(QM.me, 105)
     relog(QM, { name = "Tank" })
     slash("")
-    local button = wow.named.QuartermasterAltsButton
-    assert(button.text == "Gear between your characters")
+    wow.click(wow.named.QuartermasterFrameTab4)
+    assert(win().heading.text == "Gear to pass between your characters")
+    assert(not row(1).shown)
     wow.bags[0] = { [1] = { itemID = 105 } }
     wow.fire("BAG_UPDATE_DELAYED")
-    assert(button.text == "BoE for your other characters (1)", button.text)
-    wow.click(button)
-    assert(win().heading.text == "Gear to pass between characters")
     assert(row(1).shown and row(1).sub.text:find("→ Huntress, Back (BiS) by mail", 1, true))
-    wow.click(button)
+    wow.click(wow.named.QuartermasterFrameTab1)
     assert(win().heading.text == "Head")
 end
 
@@ -720,7 +718,7 @@ tests["window: hovering a slot shows the item, where to get it and wanted-by"] =
     has(text, "Quest in Dire Maul")
     has(text, "+15 Agility")
     wow.runScript(slotButton(7), "OnEnter")
-    has(table.concat(wow.tip.lines, "\n"), "Empty")
+    has(table.concat(wow.tip.lines, "\n"), "No BiS yet")
 end
 
 tests["window: scrolls long lists with the mouse wheel"] = function()
@@ -731,12 +729,12 @@ tests["window: scrolls long lists with the mouse wheel"] = function()
     end
     slash("")
     wow.click(slotButton(1))
-    assert(#shownRows() == 8)
+    assert(#shownRows() == 6, "six rows on the Slot tab")
     local first = row(1).item.itemID
     wow.runScript(win(), "OnMouseWheel", -1)
     assert(row(1).item.itemID ~= first)
     for _ = 1, 20 do wow.runScript(win(), "OnMouseWheel", -1) end
-    assert(row(8).item.itemID == 211, "stops at the end")
+    assert(row(6).item.itemID == 211, "stops at the end")
     for id = 200, 211 do ITEMS[id] = nil end
 end
 
@@ -747,6 +745,214 @@ tests["window: remembers where it was dragged"] = function()
     wow.runScript(win(), "OnDragStop")
     local p = QM.db.window.point
     assert(p[1] == "TOPLEFT" and p[4] == 100 and p[5] == -50)
+end
+
+-- Plans -----------------------------------------------------------------------
+
+tests["plans: an old wishlist becomes the first plan"] = function()
+    local QM = boot({ chars = { ["Huntress-Stormwind"] = { wish = { [1] = { 101, 102 } } } } })
+    local plans = QM.Plans:List(QM.me)
+    assert(#plans == 1 and plans[1].name == "Main")
+    assert(QM.Wishlist:Get(QM.me, 1)[2] == 102)
+    assert(QM.db.chars[QM.me].wish == nil)
+end
+
+tests["plans: new from equipped, copy, switch, rename, delete"] = function()
+    local QM = boot(nil, function() wow.equipped[1], wow.equipped[15] = 102, 105 end)
+    QM.Wishlist:Add(QM.me, 101)                    -- "Main": Backwood Helm
+    local P = QM.Plans
+    local i = P:New(QM.me, "Current gear", "equipped")
+    assert(i == 2 and P:ActiveIndex(QM.me) == 2)
+    assert(QM.Wishlist:Get(QM.me, 1)[1] == 102 and QM.Wishlist:Get(QM.me, 15)[1] == 105)
+    P:New(QM.me, nil, "copy")
+    assert(P:Active(QM.me).name == "Current gear 2", "copies get a unique name")
+    QM.Wishlist:Add(QM.me, 101)                    -- change the copy only
+    P:SetActive(QM.me, 2)
+    assert(QM.Wishlist:Get(QM.me, 1)[1] == 102, "the original is untouched")
+    assert(P:Rename(QM.me, 2, "  Now  ") and P:Active(QM.me).name == "Now")
+    assert(not P:Rename(QM.me, 2, "   "))
+    P:Rename(QM.me, 3, "Now")
+    assert(P:List(QM.me)[3].name == "Now 2")
+    P:Delete(QM.me, 2)
+    assert(#P:List(QM.me) == 2 and P:ActiveIndex(QM.me) == 1)
+    P:Delete(QM.me, 1)
+    P:Delete(QM.me, 1)
+    assert(#P:List(QM.me) == 1 and P:Active(QM.me).name == "Main", "always one plan left")
+end
+
+tests["plans: tooltips and BoE matching look at every plan"] = function()
+    local QM = boot()
+    QM.Wishlist:Add(QM.me, 101)
+    QM.Plans:New(QM.me, "Tank")
+    QM.Wishlist:Add(QM.me, 105)                    -- only in the second plan
+    QM.Plans:SetActive(QM.me, 1)
+    local lines = table.concat(wow.tooltip(_G, 105), "\n")
+    has(lines, "Wanted by You (Tank): Back, BiS")
+    QM = relog(QM, { name = "Mule" }, function() wow.bags[0] = { [1] = { itemID = 105 } } end)
+    local give = QM.Alts:GiveAway(QM.me)
+    assert(#give == 1 and give[1].to == "Huntress-Stormwind")
+end
+
+tests["plans: notes and focus stats belong to the plan"] = function()
+    local QM = boot()
+    QM.Plans:SetNote(QM.me, 1, "Lesser Arcanum of Voracity")
+    QM.Plans:ToggleFocus(QM.me, "ITEM_MOD_AGILITY_SHORT")
+    assert(QM.Plans:Note(QM.me, 1) == "Lesser Arcanum of Voracity")
+    assert(QM.Plans:Focus(QM.me).ITEM_MOD_AGILITY_SHORT)
+    QM.Plans:New(QM.me, "Other")
+    assert(QM.Plans:Note(QM.me, 1) == nil and next(QM.Plans:Focus(QM.me)) == nil)
+    QM.Plans:SetActive(QM.me, 1)
+    QM.Plans:ToggleFocus(QM.me, "ITEM_MOD_AGILITY_SHORT")
+    assert(QM.Plans:Focus(QM.me).ITEM_MOD_AGILITY_SHORT == nil)
+end
+
+-- Stats, sets, farm -------------------------------------------------------------
+
+tests["stats: now vs plan, focus first, biggest change next"] = function()
+    local QM = boot(nil, function() wow.equipped[1] = 102 end)
+    QM.Wishlist:Add(QM.me, 101)
+    local now, plan = QM.Stats:Totals(QM.me)
+    assert(now.ITEM_MOD_AGILITY_SHORT == 5 and plan.ITEM_MOD_AGILITY_SHORT == 20)
+    local rows = QM.Stats:Rows(QM.me)
+    assert(rows[1].key == "ITEM_MOD_AGILITY_SHORT" and rows[1].delta == 15, "biggest change first")
+    QM.Plans:ToggleFocus(QM.me, "ITEM_MOD_STAMINA_SHORT")
+    rows = QM.Stats:Rows(QM.me)
+    assert(rows[1].key == "ITEM_MOD_STAMINA_SHORT" and rows[1].focus and rows[1].delta == -2)
+end
+
+tests["stats: a two-hander in the plan drops the off hand"] = function()
+    ITEMS[120] = { name = "Big Axe", equipLoc = "INVTYPE_2HWEAPON", stats = { ITEM_MOD_AGILITY_SHORT = 30 } }
+    ITEMS[121] = { name = "Dagger", equipLoc = "INVTYPE_WEAPON", stats = { ITEM_MOD_AGILITY_SHORT = 10 } }
+    ITEMS[122] = { name = "Shield", equipLoc = "INVTYPE_SHIELD", stats = { ITEM_MOD_AGILITY_SHORT = 12 } }
+    local QM = boot(nil, function() wow.equipped[16], wow.equipped[17] = 121, 122 end)
+    QM.Wishlist:Add(QM.me, 120)
+    local now, plan = QM.Stats:Totals(QM.me)
+    assert(now.ITEM_MOD_AGILITY_SHORT == 22 and plan.ITEM_MOD_AGILITY_SHORT == 30)
+    ITEMS[120], ITEMS[121], ITEMS[122] = nil, nil, nil
+end
+
+tests["stats: item sets counted in the plan and worn now"] = function()
+    ITEMS[130] = { name = "Devilsaur Gauntlets", equipLoc = "INVTYPE_HAND", setID = 7 }
+    ITEMS[131] = { name = "Devilsaur Leggings", equipLoc = "INVTYPE_LEGS", setID = 7 }
+    local QM = boot(nil, function()
+        wow.sets[7] = "Devilsaur Armor"
+        wow.equipped[10] = 130
+    end)
+    QM.Wishlist:Add(QM.me, 130)
+    QM.Wishlist:Add(QM.me, 131)
+    local sets = QM.Stats:Sets(QM.me)
+    assert(#sets == 1 and sets[1].name == "Devilsaur Armor" and sets[1].plan == 2 and sets[1].now == 1)
+    slash("")
+    wow.click(slotButton(7))
+    has(win().info.text, "Devilsaur Armor: 2 in this plan, 1 worn now")
+    ITEMS[130], ITEMS[131] = nil, nil
+end
+
+tests["farm: missing BiS grouped by where it drops, alts and unknown last"] = function()
+    local QM = boot()
+    QM.db.drops[101] = { { instance = "Dire Maul", boss = "Tendris" } }
+    QM.db.drops[103] = { { instance = "Dire Maul", boss = "Immol'thar" } }
+    QM.db.drops[105] = { { instance = "Stratholme", boss = "Baron Rivendare" } }
+    QM.Sources:SetNote(108, "UBRS quest")
+    for _, id in ipairs({ 101, 103, 105, 108, 104 }) do QM.Wishlist:Add(QM.me, id) end
+    QM.db.chars["Mule-X"] = { realm = "Normal", faction = "Alliance", bags = { [104] = { n = 1, free = 1 } } }
+    local groups = QM.Farm:Groups(QM.me)
+    assert(groups[1].title == "Dire Maul" and #groups[1].items == 2, groups[1].title)
+    assert(groups[2].title == "Stratholme" or groups[2].title == "Your notes")
+    assert(groups[#groups].title == "On your other characters")
+    for _, g in ipairs(groups) do assert(g.title ~= "Source not known yet") end
+end
+
+-- Window: plans, stats, farm, notes ------------------------------------------------
+
+local function choiceRow(text)
+    for i = 1, 14 do
+        local r = wow.named["QuartermasterChoiceRow" .. i]
+        if r and r.shown and r.text.text and r.text.text:find(text, 1, true) then return r end
+    end
+    error("no menu row " .. text)
+end
+
+tests["window: plan menu makes a plan from equipped gear and renames it"] = function()
+    local QM = boot(nil, function() wow.equipped[1] = 102 end)
+    QM.Wishlist:Add(QM.me, 101)
+    slash("")
+    assert(win().plan.text == "Main")
+    wow.click(win().plan)
+    wow.click(choiceRow("New plan from equipped gear"))
+    assert(win().plan.text == "Current gear")
+    assert(slotButton(1).name.text == "Old Cap")
+    local box = wow.named.QuartermasterPlanName
+    assert(box.shown and box:HasFocus(), "asks for a name")
+    box:SetText("Today")
+    wow.runScript(box, "OnEnterPressed")
+    assert(win().plan.text == "Today" and not box.shown)
+    wow.click(win().plan)
+    wow.click(choiceRow("Main"))
+    assert(slotButton(1).name.text == "Backwood Helm")
+    wow.click(win().plan)
+    wow.click(choiceRow("Delete this plan"))
+    wow.click(choiceRow("Yes, delete Main"))
+    assert(win().plan.text == "Today" and #QM.Plans:List(QM.me) == 1)
+end
+
+tests["window: stats tab lists stats, click focuses one"] = function()
+    local QM = boot(nil, function() wow.equipped[1] = 102 end)
+    QM.Wishlist:Add(QM.me, 101)
+    slash("")
+    wow.click(wow.named.QuartermasterFrameTab2)
+    local first = wow.named.QuartermasterStat1
+    assert(first.shown and first.label.text == "Agility")
+    assert(first.now.text == "5" and first.plan.text == "20" and first.delta.text == "+15")
+    local second = wow.named.QuartermasterStat2
+    assert(second.label.text == "Stamina" and second.delta.text == "-2")
+    wow.click(second)
+    assert(QM.Plans:Focus(QM.me).ITEM_MOD_STAMINA_SHORT)
+    assert(wow.named.QuartermasterStat1.label.text == "Stamina", "focus stat moves to the top")
+    has(win().info.text, "Item stats only")
+end
+
+tests["window: farm tab groups by dungeon; clicking an item opens its slot"] = function()
+    local QM = boot()
+    QM.db.drops[105] = { { instance = "Stratholme", boss = "Baron Rivendare" } }
+    QM.Wishlist:Add(QM.me, 105)
+    slash("")
+    wow.click(wow.named.QuartermasterFrameTab3)
+    assert(row(1).item.header == "Stratholme" and not row(1).icon.shown)
+    assert(row(2).item.itemID == 105 and row(2).sub.text == "Back · Baron Rivendare")
+    wow.click(row(2))
+    assert(QM.Window.tab == 1 and QM.Window.slotID == 15 and win().heading.text == "Back")
+end
+
+tests["window: slot note is saved per plan"] = function()
+    local QM = boot()
+    slash("")
+    wow.click(slotButton(10))
+    local note = wow.named.QuartermasterNote
+    assert(note.shown)
+    note:SetFocus()
+    note:SetText("Enchant Gloves - Greater Agility")
+    wow.runScript(note, "OnEnterPressed")
+    assert(QM.Plans:Note(QM.me, 10) == "Enchant Gloves - Greater Agility")
+    assert(slotButton(10).sub.text == "note")
+    wow.click(slotButton(1))
+    assert(note.text == "")
+    wow.click(slotButton(10))
+    assert(note.text == "Enchant Gloves - Greater Agility")
+end
+
+tests["commands: plans, plan, stats"] = function()
+    local QM = boot(nil, function() wow.equipped[1] = 102 end)
+    QM.Wishlist:Add(QM.me, 101)
+    QM.Plans:New(QM.me, "Tank")
+    slash("plans")
+    has(printed(), "2. Tank (active)")
+    slash("plan main")
+    assert(QM.Plans:ActiveIndex(QM.me) == 1)
+    slash("plan 9")
+    has(printed(), "no plan 9")
+    slash("stats")
+    has(printed(), "Agility: 5 -> 20 (+15)")
 end
 
 -- Forever specifics -----------------------------------------------------------
