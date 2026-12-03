@@ -1,7 +1,7 @@
 # Quartermaster plan
 
 Gear wishlists for World of Warcraft: Forever, per character and
-class-neutral. You pick the item you want for each slot (plus backups),
+class-neutral. You choose the best-in-slot (BiS) item for each slot, plus alternatives,
 Quartermaster tells you which ones you already have, what each would
 change compared with what you wear, where to get it, and which of your
 characters could use a bind-on-equip item you just picked up.
@@ -73,18 +73,18 @@ Every character's wishlist and gear are saved account-wide, so:
 - **Give away:** `/qm alts` lists unbound items in your bags and bank that
   another of your characters has on their wishlist and doesn't own yet.
 - **Waiting for you:** a wishlist slot shows when the item is sitting
-  unbound on an alt or in the account bank.
-- Mail works within the same realm and faction; otherwise the account bank,
+  unbound on an alt or in the Warband bank.
+- Mail works within the same realm and faction; otherwise the Warband bank,
   if Forever has it. The add-on says which.
 
 ## Phases
 
 1. **Core (this commit).** Data model, scanning, wishlist per slot with
-   backups, progress, BoE-to-alt matching, tooltip lines, stat diff,
+   alternatives, progress, BoE-to-alt matching, tooltip lines, stat diff,
    journal search + bundled index search, share strings, slash commands,
    headless tests.
 2. **Window (done, untested in game).** A character-sheet-style panel: 16
-   slots in two columns like the paper doll, icon + name + status (worn /
+   slots in two columns like the paper doll, icon + name + status (equipped /
    bags / bank / on an alt), the progress bar, a character list (alts can
    be edited too, handy for a BoE you just found for one), the search box
    with results, and the alts view. Handed to Forever's gamepad navigation
@@ -99,5 +99,5 @@ Every character's wishlist and gear are saved account-wide, so:
 
 - Does the Forever Adventure Guide have the Classic instances' loot? Most
   important check, first thing in game: `/qm search <item name>`.
-- Is the account bank (warband bank) enabled in Forever?
+- Is the Warband bank enabled in Forever?
 - Can wago.tools export ItemSparse for the Forever build?

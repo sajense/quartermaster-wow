@@ -4,7 +4,7 @@
 --   | [Huntress v]   11 of 16 slots · 69%  [=========      ]         |
 --   |  Head        Hands      | [search........] [x] This slot only |
 --   |  Neck        Waist      |  results, or the selected slot's    |
---   |  Shoulder    Legs       |  pick and backups, or alts' BoE     |
+--   |  Shoulder    Legs       |  BiS and alternatives, or alts' BoE     |
 --   |  Back        Feet       |                                     |
 --   |  Chest       Finger 1   |  where to get it / stat changes     |
 --   |  Wrist       Finger 2   |                                     |
@@ -13,10 +13,10 @@
 --   +---------------------------------------------------------------+
 --
 -- Slots: click to select (the right side follows), drop an item on one to
--- make it the pick. Right side: type to search (shift-click an item into
--- the box), click a result to make it the pick, right-click for a backup.
--- With the box empty it shows the selected slot: click a backup to make it
--- the pick, right-click to remove it. Any character can be viewed and
+-- make it the BiS. Right side: type to search (shift-click an item into
+-- the box), click a result to make it the BiS, right-click for a alternative.
+-- With the box empty it shows the selected slot: click a alternative to make it
+-- the BiS, right-click to remove it. Any character can be viewed and
 -- edited from any other.
 --
 -- Plain frames on Blizzard's templates, handed to Forever's gamepad
@@ -178,7 +178,7 @@ function W:BuildSlots(f)
             b:SetScript("OnEnter", function(btn)
                 local pick = QM.Wishlist:Get(W.key, btn.slotID)[1]
                 if pick then
-                    W:ItemTooltip(btn, pick, "Click: show pick and backups. Drop an item here to make it the pick.")
+                    W:ItemTooltip(btn, pick, "Click: show BiS and alternatives. Drop an item here to make it the BiS.")
                 else
                     GameTooltip:SetOwner(btn, "ANCHOR_RIGHT")
                     GameTooltip:SetText(QM.Slots:Name(btn.slotID))
@@ -439,7 +439,7 @@ function W:DrawSlots()
     end
     local total, done, pct = QM.Wishlist:Progress(self.key)
     f.who:SetText(self:CharLabel(self.key))
-    f.progress:SetText(total > 0 and string.format("%d of %d slots · %d%%", done, total, pct) or "Nothing picked yet")
+    f.progress:SetText(total > 0 and string.format("%d of %d BiS farmed · %d%%", done, total, pct) or "No BiS chosen yet")
     f.bar:SetValue(total > 0 and done / total or 0)
 end
 
@@ -477,11 +477,11 @@ function W:SlotItems()
     local items = {}
     for i, itemID in ipairs(QM.Wishlist:Get(key, slotID)) do
         local status, from = QM.Wishlist:Status(key, itemID)
-        local label = i == 1 and "Pick" or ("Backup " .. (i - 1))
+        local label = i == 1 and "BiS" or ("Alternative " .. (i - 1))
         items[#items + 1] = {
             itemID = itemID,
             sub = label .. " · " .. QM.Wishlist:StatusText(status, from),
-            hint = i == 1 and "Right-click: remove" or "Click: make it the pick. Right-click: remove",
+            hint = i == 1 and "Right-click: remove" or "Click: make it the BiS. Right-click: remove",
             onClick = function(mouse)
                 if mouse == "RightButton" then
                     QM.Wishlist:Remove(key, itemID, slotID)
@@ -498,7 +498,7 @@ function W:SlotInfo()
     local list = QM.Wishlist:Get(self.key, self.slotID)
     local pick = list[1]
     if not pick then
-        return "Nothing picked for this slot. Type a name above, shift-click an item into the box, "
+        return "No BiS for this slot yet. Type a name above, shift-click an item into the box, "
             .. "or drop an item on the slot."
     end
     local lines = {}
@@ -531,7 +531,7 @@ function W:SearchItems()
         items[#items + 1] = {
             itemID = r.itemID,
             sub = sourceLine(r.itemID, r.drops) or slotName,
-            hint = "Click: make it the pick for " .. slotName .. ". Right-click: add as a backup",
+            hint = "Click: make it the BiS for " .. slotName .. ". Right-click: add as an alternative",
             onClick = function(mouse)
                 local slot, why = QM.Wishlist:Add(key, r.itemID, target, mouse == "RightButton")
                 if slot then
@@ -552,14 +552,14 @@ function W:AltsItems()
         items[#items + 1] = {
             itemID = g.itemID,
             sub = string.format("→ %s, %s (%s) by %s", QM:ShortName(g.to), QM.Slots:Name(g.slotID),
-                g.rank == 1 and "pick" or "backup", g.route),
+                g.rank == 1 and "BiS" or "alternative", g.route),
         }
     end
     for _, w in ipairs(QM.Alts:Waiting(self.key)) do
         items[#items + 1] = {
             itemID = w.itemID,
             sub = string.format("for %s: %s", QM.Slots:Name(w.slotID),
-                w.from == "account bank" and "in the account bank" or ("on " .. QM:ShortName(w.from))),
+                w.from == "Warband bank" and "in the Warband bank" or ("on " .. QM:ShortName(w.from))),
         }
     end
     return items
@@ -586,8 +586,8 @@ function W:Refresh()
     elseif self.mode == "alts" then
         self.items = self:AltsItems()
         f.heading:SetText("Gear to pass between characters")
-        f.info:SetText(#self.items == 0 and "Nothing to pass on: no unbound gear that another character wants."
-            or "Mail works on the same realm and faction; otherwise use the account bank.")
+        f.info:SetText(#self.items == 0 and "Nothing to pass on: no unbound (BoE) gear that another character wants."
+            or "Unbound gear only (BoE not yet equipped). Mail works on the same realm and faction; otherwise only the Warband bank, if your account has one.")
     else
         self.items = self:SlotItems()
         f.heading:SetText(slotName)

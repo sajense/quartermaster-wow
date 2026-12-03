@@ -1,6 +1,6 @@
 -- Quartermaster: lists as text, to paste to a friend or between accounts.
 --
--- Format: "QM1;slot:id,id;slot:id" (picks first, then backups).
+-- Format: "QM1;slot:id,id;slot:id" (BiS items first, then alternatives).
 
 local _, QM = ...
 local Share = QM:RegisterModule("Share", {})

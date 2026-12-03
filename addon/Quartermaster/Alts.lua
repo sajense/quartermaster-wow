@@ -5,14 +5,17 @@ local Alts = QM:RegisterModule("Alts", {})
 
 local function realmOf(key) return key:match("%-(.*)$") or "" end
 
--- How an item can get from one character to another.
+-- How an unbound item (BoE not yet equipped) can get from one character to
+-- another: mail on the same realm and faction; otherwise only the Warband
+-- bank, if the account has one (cross-realm mail only takes account-bound
+-- items).
 function Alts:Route(fromKey, toKey)
     local from, to = QM.db.chars[fromKey], QM.db.chars[toKey]
     if from and to and realmOf(fromKey) == realmOf(toKey)
         and (from.faction == nil or to.faction == nil or from.faction == to.faction) then
         return "mail"
     end
-    return "account bank"
+    return "Warband bank"
 end
 
 local function wantsItself(key, itemID)
@@ -52,7 +55,7 @@ function Alts:GiveAway(key)
     return out
 end
 
--- Items on `key`'s list that wait unbound on an alt or in the account bank:
+-- Items on `key`'s list that wait unbound on an alt or in the Warband bank:
 -- { { itemID, from, slotID }, ... }
 function Alts:Waiting(key)
     local out = {}

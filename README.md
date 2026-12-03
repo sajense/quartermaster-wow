@@ -1,7 +1,7 @@
 # Quartermaster
 
-Gear wishlists for World of Warcraft: Forever. Pick the item you want for
-each slot, with backups, on every character. Quartermaster keeps track of
+Gear wishlists for World of Warcraft: Forever. Choose the best-in-slot (BiS) item
+for each slot, with alternatives, on every character. Quartermaster keeps track of
 which ones you already have, what each would change compared with what you
 wear, where to get it, and which of your characters could use a
 bind-on-equip item you just picked up.
@@ -17,14 +17,14 @@ updates itself.
 `/qm` or the minimap add-on button opens it.
 
 - **Left:** your 16 slots, laid out like the character sheet, each with its
-  pick and whether you have it (worn, in bags, in bank, on an alt). The bar
+  BiS and whether you have it (equipped, in bags, in bank, on an alt). The bar
   on top is your progress. Drop an item from your bags on a slot to make it
-  the pick.
-- **Right:** the selected slot's pick and backups, where to get the pick and
-  what it would change. Click a backup to make it the pick, right-click to
+  the BiS.
+- **Right:** the selected slot's BiS and alternatives, where to get the BiS and
+  what it would change. Click an alternative to make it the BiS, right-click to
   remove it.
 - **Search:** type a name, or shift-click an item into the box. Click a
-  result to make it the pick, right-click to add it as a backup. "This slot"
+  result to make it the BiS, right-click to add it as an alternative. "This slot"
   limits results to the selected slot.
 - **Characters:** the button at the top left switches to any of your
   characters. Their lists can be edited from here too.
@@ -35,11 +35,11 @@ Works with a gamepad in Forever's gamepad mode.
 
 ## Features
 
-- **Wishlist per slot,** for every character: one pick plus backups in
+- **Wishlist per slot,** for every character: one BiS plus alternatives in
   order, for the 16 gear slots. Rings, trinkets and one-handers fill the
   free slot on their own.
 - **Progress** like the spreadsheet: "11 of 16 slots done (69%)". A slot
-  counts when you own its pick: worn, in your bags or in your bank.
+  counts when you own its BiS: equipped, in your bags or in your bank.
 - **Search** by name, item link or ID. Boss drops come from the game's
   own Adventure Guide, so they match Forever's loot tables, with the boss
   and dungeon for each result.
@@ -49,14 +49,32 @@ Works with a gamepad in Forever's gamepad mode.
   slots for rings and trinkets.
 - **Alts and BoE gear:** every character's list and gear are saved
   account-wide.
-  - Item tooltips say who wants it: "Wanted by Tank: Back, pick".
+  - Item tooltips say who wants it: "Wanted by Tank: Back, BiS".
   - `/qm alts` lists unbound gear in your bags or bank that another of your
     characters wants and doesn't own yet, and how to send it (mail on the
-    same realm and faction, otherwise the account bank).
-  - A wishlist item sitting unbound on an alt or in the account bank shows
+    same realm and faction, otherwise the Warband bank).
+  - A wishlist item sitting unbound on an alt or in the Warband bank shows
     as "on Tank".
 - **Share** a list as text: `/qm export`, then `/qm import <text>` on
   another character or for a friend.
+
+## Terms
+
+- **BiS (best in slot):** the best item for a slot for your goal (say,
+  *pre-raid BiS*: the best gear from dungeons, quests and crafting before
+  raiding). Each slot has one BiS; the rest are **alternatives**, in order,
+  for while you farm it.
+- **Farmed:** you own the BiS: equipped, in your bags or in your bank.
+- **BoP (Bind on Pickup):** soulbound as soon as it's looted. Most boss
+  drops and quest rewards. Can't be passed to another character.
+- **BoE (Bind on Equip):** tradeable until someone equips it, then
+  soulbound. Crafted gear and world drops are often BoE. These are the
+  items Quartermaster can send to your other characters.
+- **Soulbound:** bound to one character for good. Quartermaster reads the
+  game's own "bound" flag, so it never suggests passing on a soulbound item.
+- **Warband bank:** account-wide bank on the modern client, which takes any
+  item that isn't soulbound. Blizzard has said it's considering it for
+  Forever; Quartermaster uses it if it's there.
 
 ## Commands
 
@@ -64,8 +82,8 @@ Works with a gamepad in Forever's gamepad mode.
 |---|---|
 | `/qm` | open or close the window |
 | `/qm list [name]` | a wishlist in chat (yours or another character's) |
-| `/qm add <item> [slot]` | make it the pick (shift-click an item to paste its link) |
-| `/qm backup <item> [slot]` | add it as a backup |
+| `/qm add <item> [slot]` | make it the BiS (shift-click an item to paste its link) |
+| `/qm alternative <item> [slot]` | add it as an alternative |
 | `/qm remove <item>` | |
 | `/qm search <name>` | find items, with where they drop |
 | `/qm where <item>` | where to get it |

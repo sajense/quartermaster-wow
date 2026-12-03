@@ -1,7 +1,7 @@
 -- Quartermaster: each character's wishlist.
 --
--- One list per slot: the first item is the pick (best in slot), the rest
--- are backups in order. A slot counts as done when you own the pick:
+-- One list per slot: the first item is the BiS (best in slot), the rest
+-- are alternatives in order. A slot counts as done when you own the BiS:
 -- worn, in your bags or in your bank.
 
 local _, QM = ...
@@ -13,7 +13,7 @@ local function indexOf(list, v)
 end
 
 -- Which slot an item goes in when none is given: for rings, trinkets and
--- one-handers, the first matching slot that has no pick yet.
+-- one-handers, the first matching slot that has no BiS yet.
 function Wishlist:DefaultSlot(key, itemID)
     local slots = QM.Slots:ForItem(itemID)
     if not slots then return nil end
@@ -27,8 +27,8 @@ function Wishlist:DefaultSlot(key, itemID)
     return slots[1]
 end
 
--- Add an item. asBackup puts it after the pick instead of making it the
--- pick. Returns the slot and its position, or nil and a reason.
+-- Add an item. asBackup puts it after the BiS instead of making it the
+-- BiS. Returns the slot and its position, or nil and a reason.
 function Wishlist:Add(key, itemID, slotID, asBackup)
     if not itemID then return nil, "no item" end
     local fits = QM.Slots:ForItem(itemID)
@@ -82,11 +82,11 @@ end
 
 -- Status of one item for one character:
 -- "equipped", "bags", "bank", "alt" (unbound on another character or in
--- the account bank) or "missing". Second value: where, for "alt".
+-- the Warband bank) or "missing". Second value: where, for "alt".
 function Wishlist:Status(key, itemID)
     local where = QM.Inventory:Where(key, itemID)
     if where then return where end
-    if (QM.db.accountBank[itemID] or 0) > 0 then return "alt", "account bank" end
+    if (QM.db.accountBank[itemID] or 0) > 0 then return "alt", "Warband bank" end
     for _, other in ipairs(QM:OtherChars(key)) do
         if QM.Inventory:Free(other, itemID) > 0 then return "alt", other end
     end
@@ -99,21 +99,21 @@ function Wishlist:Owned(key, itemID)
 end
 
 local STATUS = {
-    equipped = "|cff20ff20worn|r", bags = "|cff20ff20in bags|r", bank = "|cff20ff20in bank|r",
+    equipped = "|cff20ff20equipped|r", bags = "|cff20ff20in bags|r", bank = "|cff20ff20in bank|r",
     alt = "|cffffd100on %s|r", missing = "|cff999999needed|r",
 }
 
--- "worn", "in bags", "on Tank", ... coloured for display.
+-- "equipped", "in bags", "on Tank", ... coloured for display.
 function Wishlist:StatusText(status, from)
     local s = STATUS[status] or ""
     if status == "alt" then
-        s = s:format(from == "account bank" and "account bank" or QM:ShortName(from or "?"))
+        s = s:format(from == "Warband bank" and "Warband bank" or QM:ShortName(from or "?"))
     end
     return s
 end
 
--- Slots in paper-doll order with the pick and its status, for display.
--- When the same item is the pick for two slots (two of one ring), each
+-- Slots in paper-doll order with the BiS and its status, for display.
+-- When the same item is the BiS for two slots (two of one ring), each
 -- slot needs its own copy: the second only counts as owned with two.
 function Wishlist:Rows(key)
     local rows, claimed = {}, {}
@@ -140,7 +140,7 @@ function Wishlist:Rows(key)
     return rows
 end
 
--- The sheet's header: slots with a pick, how many are owned, percent.
+-- The sheet's header: slots with a BiS, how many are owned, percent.
 function Wishlist:Progress(key)
     local total, done = 0, 0
     for _, row in ipairs(self:Rows(key)) do
@@ -154,7 +154,7 @@ function Wishlist:Progress(key)
 end
 
 -- Every character that has an item on their list:
--- { { key, slotID, rank }, ... } with rank 1 = the pick.
+-- { { key, slotID, rank }, ... } with rank 1 = the BiS.
 function Wishlist:WhoWants(itemID)
     local out = {}
     for key, c in pairs(QM.db.chars) do

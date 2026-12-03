@@ -12,7 +12,7 @@ function Tooltip:Lines(itemID)
     for _, w in ipairs(QM.Wishlist:WhoWants(itemID)) do
         if w.key ~= QM.me or QM.db.settings.tooltipSelf then
             local who = w.key == QM.me and "You" or QM:ShortName(w.key)
-            local rank = w.rank == 1 and "pick" or ("backup " .. (w.rank - 1))
+            local rank = w.rank == 1 and "BiS" or ("alternative " .. (w.rank - 1))
             local status = QM.Wishlist:Status(w.key, itemID)
             local have = (status == "equipped" or status == "bags" or status == "bank") and " (have it)" or ""
             out[#out + 1] = string.format("Wanted by %s: %s, %s%s", who, QM.Slots:Name(w.slotID), rank, have)

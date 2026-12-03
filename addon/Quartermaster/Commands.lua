@@ -18,8 +18,8 @@ local function showHelp()
     QM:Print("commands:")
     print("  /qm - open or close the window")
     print("  /qm list [name] - a wishlist in chat (yours, or another character's)")
-    print("  /qm add <item link or ID> [slot] - make it the pick for that slot")
-    print("  /qm backup <item link or ID> [slot] - add it as a backup")
+    print("  /qm add <item link or ID> [slot] - make it the BiS for that slot")
+    print("  /qm alternative <item link or ID> [slot] - add it as an alternative to the BiS")
     print("  /qm remove <item link or ID>")
     print("  /qm search <name> - find items (shift-click a result into /qm add)")
     print("  /qm where <item> - where to get it; /qm note <item> <text> - your own note")
@@ -48,10 +48,10 @@ commands.list = function(arg)
     local key = findChar(arg)
     if not key then QM:Print("no character called %s (log in on it once)", arg) return end
     local total, done, pct = QM.Wishlist:Progress(key)
-    QM:Print("%s: %d of %d slots done (%d%%)", QM:ShortName(key), done, total, pct)
+    QM:Print("%s: %d of %d BiS farmed (%d%%)", QM:ShortName(key), done, total, pct)
     for _, row in ipairs(QM.Wishlist:Rows(key)) do
         if row.pick then
-            local backups = #row.items > 1 and string.format(" +%d backup%s", #row.items - 1,
+            local backups = #row.items > 1 and string.format(" +%d alternative%s", #row.items - 1,
                 #row.items > 2 and "s" or "") or ""
             print(string.format("  %s: %s %s%s", row.slot, QM:ItemText(row.pick),
                 statusText(row.status, row.from), backups))
@@ -70,11 +70,12 @@ local function addItem(arg, asBackup)
     local slot, at = QM.Wishlist:Add(QM.me, itemID, slotID, asBackup)
     if not slot then QM:Print("can't add %s: %s", QM:ItemText(itemID), at) return end
     QM:Print("%s: %s %s", QM.Slots:Name(slot), QM:ItemText(itemID),
-        at == 1 and "is your pick" or ("is backup " .. (at - 1)))
+        at == 1 and "is your BiS" or ("is alternative " .. (at - 1)))
 end
 
 commands.add = function(arg) addItem(arg, false) end
-commands.backup = function(arg) addItem(arg, true) end
+commands.alternative = function(arg) addItem(arg, true) end
+commands.backup = commands.alternative
 
 commands.remove = function(arg)
     local itemID = QM.Search:ParseItem(arg)
@@ -146,11 +147,11 @@ commands.alts = function()
     if #give == 0 and #waiting == 0 then QM:Print("nothing to pass between your characters") return end
     for _, g in ipairs(give) do
         QM:Print("%s → %s (%s, %s) by %s", QM:ItemText(g.itemID), QM:ShortName(g.to),
-            QM.Slots:Name(g.slotID), g.rank == 1 and "pick" or "backup", g.route)
+            QM.Slots:Name(g.slotID), g.rank == 1 and "BiS" or "alternative", g.route)
     end
     for _, w in ipairs(waiting) do
         QM:Print("%s for your %s is %s", QM:ItemText(w.itemID), QM.Slots:Name(w.slotID),
-            w.from == "account bank" and "in the account bank" or ("on " .. QM:ShortName(w.from)))
+            w.from == "Warband bank" and "in the Warband bank" or ("on " .. QM:ShortName(w.from)))
     end
 end
 
@@ -173,7 +174,7 @@ function Quartermaster_OnCompartmentEnter(_, frame)
     GameTooltip:SetOwner(frame, "ANCHOR_LEFT")
     GameTooltip:SetText("Quartermaster")
     local total, done, pct = QM.Wishlist:Progress(QM.me)
-    GameTooltip:AddLine(string.format("%d of %d slots done (%d%%)", done, total, pct), 1, 1, 1)
+    GameTooltip:AddLine(string.format("%d of %d BiS farmed (%d%%)", done, total, pct), 1, 1, 1)
     GameTooltip:AddLine("Click: open or close", 0.7, 0.7, 0.7)
     GameTooltip:Show()
 end
