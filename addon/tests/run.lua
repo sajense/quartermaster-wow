@@ -1393,7 +1393,7 @@ tests["sources: reads the Adventure Guide's loot tables once, and puts its filte
     assert(state.filter[1] == 1 and state.slot == 3 and state.tier == 1, "the guide's filters are back")
     -- Not again on the next login, until a game update.
     state.instance = nil
-    QM = boot(QM.db, function() fakeGuide(state) end)
+    boot(QM.db, function() fakeGuide(state) end)
     wow.runTimers()
     assert(state.instance == nil, "not read again")
 end
