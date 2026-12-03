@@ -1547,10 +1547,8 @@ tests["window: the Gear tab lists the plan, needed first, with sources; click op
     assert(row(1).item.itemID == 105, "needed first")
     has(row(1).sub.text, "Back · ")
     has(row(1).sub.text, "Baron Rivendare, Stratholme")
-    assert(row(2).item.itemID == 101)
-    local empty
-    for _, r in ipairs(shownRows()) do if r.item.empty == "Neck" then empty = r end end
-    assert(empty and empty.sub.text == "Nothing planned")
+    assert(row(2).item.itemID == 101 and row(2).strike.shown and not row(1).strike.shown, "got it: struck through")
+    assert(#shownRows() == 2, "slots with nothing planned aren't listed")
     wow.click(row(1))
     assert(QM.Window.tab == QM.Window.TAB_SLOT and win().heading.text == "Back")
 end
