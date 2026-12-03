@@ -1,0 +1,27 @@
+## Interface: 16001
+## Title: Quartermaster
+## Notes: Gear wishlists per character for WoW Forever: what you have, what it changes, where to get it, and BoE gear for your alts.
+## Author: sajense
+## Version: @project-version@
+## Category: Inventory
+## SavedVariables: QuartermasterDB
+## AddonCompartmentFunc: Quartermaster_OnCompartmentClick
+## AddonCompartmentFuncOnEnter: Quartermaster_OnCompartmentEnter
+## AddonCompartmentFuncOnLeave: Quartermaster_OnCompartmentLeave
+## IconTexture: Interface\Icons\INV_Misc_Note_01
+
+Data\Items.lua
+Data\Sources.lua
+Core.lua
+Blocked.lua
+Slots.lua
+Inventory.lua
+Wishlist.lua
+Alts.lua
+Journal.lua
+Search.lua
+Sources.lua
+Compare.lua
+Tooltip.lua
+Share.lua
+Commands.lua

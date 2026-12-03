@@ -1,0 +1,146 @@
+-- Quartermaster: each character's wishlist.
+--
+-- One list per slot: the first item is the pick (best in slot), the rest
+-- are backups in order. A slot counts as done when you own the pick:
+-- worn, in your bags or in your bank.
+
+local _, QM = ...
+local Wishlist = QM:RegisterModule("Wishlist", {})
+
+local function indexOf(list, v)
+    for i, x in ipairs(list) do if x == v then return i end end
+    return nil
+end
+
+-- Which slot an item goes in when none is given: for rings, trinkets and
+-- one-handers, the first matching slot that has no pick yet.
+function Wishlist:DefaultSlot(key, itemID)
+    local slots = QM.Slots:ForItem(itemID)
+    if not slots then return nil end
+    local wish = QM:Char(key).wish
+    for _, id in ipairs(slots) do
+        if wish[id] and indexOf(wish[id], itemID) then return id end
+    end
+    for _, id in ipairs(slots) do
+        if not wish[id] or #wish[id] == 0 then return id end
+    end
+    return slots[1]
+end
+
+-- Add an item. asBackup puts it after the pick instead of making it the
+-- pick. Returns the slot and its position, or nil and a reason.
+function Wishlist:Add(key, itemID, slotID, asBackup)
+    if not itemID then return nil, "no item" end
+    local fits = QM.Slots:ForItem(itemID)
+    if not fits then return nil, "not gear" end
+    slotID = slotID or self:DefaultSlot(key, itemID)
+    if not indexOf(fits, slotID) then
+        return nil, "doesn't go in " .. QM.Slots:Name(slotID)
+    end
+    local wish = QM:Char(key).wish
+    wish[slotID] = wish[slotID] or {}
+    local list = wish[slotID]
+    local at = indexOf(list, itemID)
+    if at then
+        if asBackup or at == 1 then return slotID, at end
+        table.remove(list, at)
+    end
+    if asBackup then
+        list[#list + 1] = itemID
+    else
+        table.insert(list, 1, itemID)
+    end
+    QM:Fire("WISHLIST_CHANGED", key)
+    return slotID, indexOf(list, itemID)
+end
+
+-- Remove an item from one slot, or from every slot.
+function Wishlist:Remove(key, itemID, slotID)
+    local wish = QM:Char(key).wish
+    local removed = false
+    for id, list in pairs(wish) do
+        if not slotID or id == slotID then
+            local at = indexOf(list, itemID)
+            if at then table.remove(list, at) removed = true end
+            if #list == 0 then wish[id] = nil end
+        end
+    end
+    if removed then QM:Fire("WISHLIST_CHANGED", key) end
+    return removed
+end
+
+function Wishlist:Clear(key, slotID)
+    local wish = QM:Char(key).wish
+    if slotID then wish[slotID] = nil else wipe(wish) end
+    QM:Fire("WISHLIST_CHANGED", key)
+end
+
+function Wishlist:Get(key, slotID)
+    local c = QM.db.chars[key]
+    return c and c.wish[slotID] or {}
+end
+
+-- Status of one item for one character:
+-- "equipped", "bags", "bank", "alt" (unbound on another character or in
+-- the account bank) or "missing". Second value: where, for "alt".
+function Wishlist:Status(key, itemID)
+    local where = QM.Inventory:Where(key, itemID)
+    if where then return where end
+    if (QM.db.accountBank[itemID] or 0) > 0 then return "alt", "account bank" end
+    for _, other in ipairs(QM:OtherChars(key)) do
+        if QM.Inventory:Free(other, itemID) > 0 then return "alt", other end
+    end
+    return "missing"
+end
+
+local OWNED = { equipped = true, bags = true, bank = true }
+function Wishlist:Owned(key, itemID)
+    return OWNED[self:Status(key, itemID)] or false
+end
+
+-- Slots in paper-doll order with the pick and its status, for display.
+function Wishlist:Rows(key)
+    local rows = {}
+    for _, s in ipairs(QM.Slots.list) do
+        local list = self:Get(key, s.id)
+        local pick = list[1]
+        local status, from
+        if pick then status, from = self:Status(key, pick) end
+        rows[#rows + 1] = {
+            slotID = s.id, slot = s.key, items = list, pick = pick,
+            status = status, from = from,
+            equipped = QM.db.chars[key] and QM.db.chars[key].equipped[s.id],
+        }
+    end
+    return rows
+end
+
+-- The sheet's header: slots with a pick, how many are owned, percent.
+function Wishlist:Progress(key)
+    local total, done = 0, 0
+    for _, row in ipairs(self:Rows(key)) do
+        if row.pick then
+            total = total + 1
+            if OWNED[row.status] then done = done + 1 end
+        end
+    end
+    local pct = total > 0 and math.floor(done * 100 / total + 0.5) or 0
+    return total, done, pct
+end
+
+-- Every character that has an item on their list:
+-- { { key, slotID, rank }, ... } with rank 1 = the pick.
+function Wishlist:WhoWants(itemID)
+    local out = {}
+    for key, c in pairs(QM.db.chars) do
+        for slotID, list in pairs(c.wish or {}) do
+            local at = indexOf(list, itemID)
+            if at then out[#out + 1] = { key = key, slotID = slotID, rank = at } end
+        end
+    end
+    table.sort(out, function(a, b)
+        if a.key ~= b.key then return a.key < b.key end
+        return a.slotID < b.slotID
+    end)
+    return out
+end

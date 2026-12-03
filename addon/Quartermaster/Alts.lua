@@ -1,0 +1,60 @@
+-- Quartermaster: passing bind-on-equip gear between your characters.
+
+local _, QM = ...
+local Alts = QM:RegisterModule("Alts", {})
+
+local function realmOf(key) return key:match("%-(.*)$") or "" end
+
+-- How an item can get from one character to another.
+function Alts:Route(fromKey, toKey)
+    local from, to = QM.db.chars[fromKey], QM.db.chars[toKey]
+    if from and to and realmOf(fromKey) == realmOf(toKey)
+        and (from.faction == nil or to.faction == nil or from.faction == to.faction) then
+        return "mail"
+    end
+    return "account bank"
+end
+
+-- Unbound gear `key` holds that another character wants and doesn't own:
+-- { { itemID, to, slotID, rank, route }, ... }
+function Alts:GiveAway(key)
+    local c = QM.db.chars[key]
+    local out = {}
+    if not c then return out end
+    local seen = {}
+    for _, held in ipairs({ c.bags, c.bank }) do
+        for itemID, h in pairs(held or {}) do
+            if (h.free or 0) > 0 and not seen[itemID] then
+                seen[itemID] = true
+                for _, w in ipairs(QM.Wishlist:WhoWants(itemID)) do
+                    if w.key ~= key and not QM.Inventory:Where(w.key, itemID) then
+                        out[#out + 1] = {
+                            itemID = itemID, to = w.key, slotID = w.slotID, rank = w.rank,
+                            route = self:Route(key, w.key),
+                        }
+                    end
+                end
+            end
+        end
+    end
+    table.sort(out, function(a, b)
+        if a.rank ~= b.rank then return a.rank < b.rank end
+        return a.itemID < b.itemID
+    end)
+    return out
+end
+
+-- Items on `key`'s list that wait unbound on an alt or in the account bank:
+-- { { itemID, from, slotID }, ... }
+function Alts:Waiting(key)
+    local out = {}
+    for _, row in ipairs(QM.Wishlist:Rows(key)) do
+        for _, itemID in ipairs(row.items) do
+            local status, from = QM.Wishlist:Status(key, itemID)
+            if status == "alt" then
+                out[#out + 1] = { itemID = itemID, from = from, slotID = row.slotID }
+            end
+        end
+    end
+    return out
+end

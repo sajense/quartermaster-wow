@@ -1,0 +1,193 @@
+-- Quartermaster: slash commands (/quartermaster or /qm). Until the window
+-- lands (phase 2, see docs/plan.md), these are the way in.
+
+local _, QM = ...
+
+-- An item as chat text: its link when the game has it cached, otherwise
+-- the bundled name, otherwise the ID.
+function QM:ItemText(itemID)
+    local _, link = C_Item.GetItemInfo(itemID)
+    if link then return link end
+    local e = QM.Search:Entry(itemID)
+    return e and ("[" .. e.name .. "]") or ("item " .. itemID)
+end
+
+local STATUS = {
+    equipped = "|cff20ff20worn|r", bags = "|cff20ff20in bags|r", bank = "|cff20ff20in bank|r",
+    alt = "|cffffd100on %s|r", missing = "|cff999999needed|r",
+}
+local function statusText(status, from)
+    local s = STATUS[status] or ""
+    if status == "alt" then
+        s = s:format(from == "account bank" and "account bank" or QM:ShortName(from or "?"))
+    end
+    return s
+end
+
+local function showHelp()
+    QM:Print("commands:")
+    print("  /qm - your wishlist; /qm list <name> - another character's")
+    print("  /qm add <item link or ID> [slot] - make it the pick for that slot")
+    print("  /qm backup <item link or ID> [slot] - add it as a backup")
+    print("  /qm remove <item link or ID>")
+    print("  /qm search <name> - find items (shift-click a result to add it)")
+    print("  /qm where <item> - where to get it; /qm note <item> <text> - your own note")
+    print("  /qm compare <item> - stats vs what you wear")
+    print("  /qm alts - BoE gear for your other characters, and gear waiting on them")
+    print("  /qm export | import <text> - share a list")
+end
+
+local commands = {}
+commands.help = showHelp
+
+local function findChar(name)
+    if not name or name == "" then return QM.me end
+    name = name:lower()
+    for key in pairs(QM.db.chars) do
+        if key:lower() == name or key:lower():match("^(.-)%-") == name then return key end
+    end
+    return nil
+end
+
+commands.list = function(arg)
+    local key = findChar(arg)
+    if not key then QM:Print("no character called %s (log in on it once)", arg) return end
+    local total, done, pct = QM.Wishlist:Progress(key)
+    QM:Print("%s: %d of %d slots done (%d%%)", QM:ShortName(key), done, total, pct)
+    for _, row in ipairs(QM.Wishlist:Rows(key)) do
+        if row.pick then
+            local backups = #row.items > 1 and string.format(" +%d backup%s", #row.items - 1,
+                #row.items > 2 and "s" or "") or ""
+            print(string.format("  %s: %s %s%s", row.slot, QM:ItemText(row.pick),
+                statusText(row.status, row.from), backups))
+        end
+    end
+    if total == 0 then print("  empty: /qm add <item> or /qm search <name>") end
+end
+
+local function addItem(arg, asBackup)
+    local idText, slotText = arg:match("^(.-|h|r)%s*(.*)$")
+    if not idText then idText, slotText = arg:match("^(%S+)%s*(.*)$") end
+    local itemID = QM.Search:ParseItem(idText)
+    if not itemID then QM:Print("usage: /qm add <item link or ID> [slot]") return end
+    local slotID = QM.Slots:Parse(slotText)
+    if slotText and slotText ~= "" and not slotID then QM:Print("unknown slot %s", slotText) return end
+    local slot, at = QM.Wishlist:Add(QM.me, itemID, slotID, asBackup)
+    if not slot then QM:Print("can't add %s: %s", QM:ItemText(itemID), at) return end
+    QM:Print("%s: %s %s", QM.Slots:Name(slot), QM:ItemText(itemID),
+        at == 1 and "is your pick" or ("is backup " .. (at - 1)))
+end
+
+commands.add = function(arg) addItem(arg, false) end
+commands.backup = function(arg) addItem(arg, true) end
+
+commands.remove = function(arg)
+    local itemID = QM.Search:ParseItem(arg)
+    if itemID and QM.Wishlist:Remove(QM.me, itemID) then
+        QM:Print("removed %s", QM:ItemText(itemID))
+    else
+        QM:Print("not on your list: %s", arg)
+    end
+end
+
+commands.search = function(arg)
+    if not arg or #arg < 2 then QM:Print("usage: /qm search <name>") return end
+    local shown = {}
+    QM.Search:Run(arg, nil, function(results, done)
+        for _, r in ipairs(results) do
+            if not shown[r.itemID] then
+                shown[r.itemID] = true
+                local where = ""
+                if r.drops and r.drops[1] then
+                    where = " - " .. (r.drops[1].boss or "?") .. ", " .. (r.drops[1].instance or "?")
+                end
+                print(string.format("  %s%s", r.link or QM:ItemText(r.itemID), where))
+            end
+        end
+        if done and next(shown) == nil then QM:Print("nothing found for %s", arg) end
+    end)
+end
+
+commands.where = function(arg)
+    local itemID = QM.Search:ParseItem(arg)
+    if not itemID then QM:Print("usage: /qm where <item link or ID>") return end
+    local lines = QM.Sources:Get(itemID)
+    if #lines == 0 then
+        QM:Print("%s: no source known yet. /qm search its name to ask the Adventure Guide, "
+            .. "or /qm note it yourself", QM:ItemText(itemID))
+        return
+    end
+    QM:Print("%s:", QM:ItemText(itemID))
+    for _, l in ipairs(lines) do print("  " .. l.text) end
+end
+
+commands.note = function(arg)
+    local idText, text = arg:match("^(.-|h|r)%s*(.*)$")
+    if not idText then idText, text = arg:match("^(%S+)%s*(.*)$") end
+    local itemID = QM.Search:ParseItem(idText)
+    if not itemID then QM:Print("usage: /qm note <item> <text>") return end
+    QM.Sources:SetNote(itemID, text)
+    QM:Print("%s %s", text ~= "" and "noted" or "note cleared for", QM:ItemText(itemID))
+end
+
+commands.compare = function(arg)
+    local itemID = QM.Search:ParseItem(arg)
+    if not itemID then QM:Print("usage: /qm compare <item link>") return end
+    local link = arg:match("|H.-|h.-|h") and arg or select(2, C_Item.GetItemInfo(itemID))
+    if not link then QM:Print("the game hasn't loaded that item yet, try again") return end
+    for _, c in ipairs(QM.Compare:ForChar(QM.me, link)) do
+        local text = #c.delta > 0 and QM.Compare:Format(c.delta) or "no stat change"
+        QM:Print("%s vs %s: %s", QM.Slots:Name(c.slotID), c.equippedLink or "empty", text)
+    end
+end
+
+commands.alts = function()
+    local give = QM.Alts:GiveAway(QM.me)
+    local waiting = QM.Alts:Waiting(QM.me)
+    if #give == 0 and #waiting == 0 then QM:Print("nothing to pass between your characters") return end
+    for _, g in ipairs(give) do
+        QM:Print("%s → %s (%s, %s) by %s", QM:ItemText(g.itemID), QM:ShortName(g.to),
+            QM.Slots:Name(g.slotID), g.rank == 1 and "pick" or "backup", g.route)
+    end
+    for _, w in ipairs(waiting) do
+        QM:Print("%s for your %s is %s", QM:ItemText(w.itemID), QM.Slots:Name(w.slotID),
+            w.from == "account bank" and "in the account bank" or ("on " .. QM:ShortName(w.from)))
+    end
+end
+
+commands.export = function()
+    QM:Print("copy this: %s", QM.Share:Export(QM.me))
+end
+
+commands.import = function(arg)
+    local n, err = QM.Share:Import(QM.me, arg)
+    if not n then QM:Print("import failed: %s", err) return end
+    QM:Print("imported %d items", n)
+end
+
+function Quartermaster_OnCompartmentClick()
+    commands.list("")
+end
+
+function Quartermaster_OnCompartmentEnter(_, frame)
+    GameTooltip:SetOwner(frame, "ANCHOR_LEFT")
+    GameTooltip:SetText("Quartermaster")
+    local total, done, pct = QM.Wishlist:Progress(QM.me)
+    GameTooltip:AddLine(string.format("%d of %d slots done (%d%%)", done, total, pct), 1, 1, 1)
+    GameTooltip:Show()
+end
+
+function Quartermaster_OnCompartmentLeave()
+    GameTooltip:Hide()
+end
+
+SLASH_QUARTERMASTER1 = "/quartermaster"
+SLASH_QUARTERMASTER2 = "/qm"
+SlashCmdList.QUARTERMASTER = function(msg)
+    local cmd, arg = (msg or ""):match("^%s*(%S*)%s*(.-)%s*$")
+    cmd = (cmd or ""):lower()
+    if cmd == "" then cmd = "list" end
+    local fn = commands[cmd]
+    if fn then fn(arg) else showHelp() end
+end
+QM.commands = commands
