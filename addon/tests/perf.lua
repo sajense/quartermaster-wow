@@ -123,7 +123,7 @@ bench("search 'band of the eagle', slot filter", 20, 40, function()
     QM.Search:Local("band of the eagle", { slotID = 11, faction = "Alliance" })
 end)
 -- The same 20k items learned in game instead of bundled (as on Forever today).
-bench("item index step (4000 IDs)", 50, 8, function()
+bench("item index step (1000 IDs)", 50, 4, function()
     QM.db.index.cursor = 0
     QM.Index:Step()
 end)
