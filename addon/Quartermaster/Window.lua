@@ -652,6 +652,16 @@ function W:BuildSlotTab(f)
     end)
     map:SetScript("OnLeave", function() GameTooltip:Hide() end)
     f.mapButton = map
+    -- Back to what's equipped: plan the worn item again (the planned one
+    -- stays as an alternative).
+    local worn = button(f, "QuartermasterUseEquipped", "Use equipped", 120, function() W:UseEquipped() end)
+    worn:SetPoint("LEFT", map, "RIGHT", 6, 0)
+    worn:SetScript("OnEnter", function(b)
+        textTooltip(b, "Use equipped",
+            "Plan the item you have equipped in this slot again. What's planned now stays as an alternative.")
+    end)
+    worn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    f.useEquipped = worn
     note:SetScript("OnEscapePressed", function(b)
         b.key, b.slotID = nil, nil      -- don't save
         b:ClearFocus()
@@ -1000,6 +1010,11 @@ function W:ShowPlace(place)
     else
         QM:Print("can't show it on the map: %s", why)
     end
+end
+
+function W:UseEquipped()
+    local itemID, why = QM.Wishlist:UseEquipped(self.key, self.slotID)
+    if not itemID then QM:Print("can't: %s", why) end
 end
 
 function W:ShowOnMap()
@@ -1464,6 +1479,16 @@ function W:Refresh()
     local planned = slotTab and not searching and QM.Wishlist:Get(self.key, self.slotID)[1]
     f.mapButton.place = planned and QM.Map:For(planned) or nil
     f.mapButton:SetShown(f.mapButton.place ~= nil)
+    -- "Use equipped" when something is equipped there that isn't planned.
+    local c = QM.db.chars[self.key]
+    local worn = c and c.equipped and c.equipped[self.slotID]
+    f.useEquipped:SetShown(slotTab and not searching and worn ~= nil and worn ~= planned)
+    f.useEquipped:ClearAllPoints()
+    if f.mapButton:IsShown() then
+        f.useEquipped:SetPoint("LEFT", f.mapButton, "RIGHT", 6, 0)
+    else
+        f.useEquipped:SetPoint("BOTTOMLEFT", RIGHT_X + 6, 76)
+    end
     f.note:SetShown(slotTab and not searching)
     f.statHead:SetShown(statsTab)
     f.talents:SetShown(statsTab)

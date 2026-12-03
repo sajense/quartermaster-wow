@@ -36,7 +36,8 @@ works with a gamepad in Forever's gamepad mode too.
   gear the character can't use is marked and listed last), the slot's
   planned item and alternatives, where to get it, what it changes
   against what you wear, its item set, and a note for the slot (the
-  enchant, a reminder).
+  enchant, a reminder). "Use equipped" plans what you're wearing there
+  again (the planned item stays as an alternative).
 - **Stats tab:** laid out like the character page's stats (Weapons,
   Primary Attributes, Modifiers, Defense, with the page's own category
   bars and lines), each stat now, with the plan, and the change. First your hit chance, now and with the plan, against a

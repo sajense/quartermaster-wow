@@ -1555,6 +1555,22 @@ tests["window: the Gear tab lists the plan, needed first, with sources; click op
     assert(QM.Window.tab == QM.Window.TAB_SLOT and win().heading.text == "Back")
 end
 
+tests["use equipped: a slot goes back to what's worn, the plan kept as an alternative"] = function()
+    local QM = boot(nil, function() wow.equipped[1] = 102 end)
+    QM.Wishlist:Add(QM.me, 101)                      -- planned: Backwood Helm; worn: Old Cap
+    slash("")
+    wow.click(slotButton(1))
+    local b = wow.named.QuartermasterUseEquipped
+    assert(b.shown)
+    wow.click(b)
+    local list = QM.Wishlist:Get(QM.me, 1)
+    assert(list[1] == 102 and list[2] == 101, "worn first, the old plan an alternative")
+    assert(not b.shown, "nothing to go back to now")
+    wow.click(slotButton(7))
+    assert(not b.shown, "nothing equipped on the legs")
+    assert(QM.Wishlist:UseEquipped(QM.me, 7) == nil)
+end
+
 tests["names: other characters in their class colour"] = function()
     local QM = boot(nil, function()
         _G.C_ClassColor = { GetClassColor = function(class)

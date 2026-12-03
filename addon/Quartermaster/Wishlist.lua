@@ -57,6 +57,18 @@ function Wishlist:Add(key, itemID, slotID, asBackup)
     return slotID, indexOf(list, itemID)
 end
 
+-- Plan what the character has equipped in a slot again. The item planned
+-- until now stays as the first alternative, so nothing is lost.
+-- Returns the equipped itemID, or nil, why (e.g. nothing equipped there).
+function Wishlist:UseEquipped(key, slotID)
+    local c = QM.db.chars[key]
+    local worn = c and c.equipped and c.equipped[slotID]
+    if not worn then return nil, "nothing equipped in " .. QM.Slots:Name(slotID) end
+    local ok, why = self:Add(key, worn, slotID)
+    if not ok then return nil, why end
+    return worn
+end
+
 -- Remove an item from one slot, or from every slot.
 function Wishlist:Remove(key, itemID, slotID)
     local wish = QM.Plans:Slots(key)
