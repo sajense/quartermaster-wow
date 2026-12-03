@@ -36,12 +36,17 @@ local WIDTH, HEIGHT = 880, 560
 local LEFT_X = 22
 local DOLL_W = 340           -- the character page: slots around the model
 local ICON, ICON_STEP = 40, 45
-local INSET = 6              -- slots sit this far inside the character page's frame
-local SLOTS_Y = -96
+local INSET = 11             -- slots sit this far inside the character page's frame
+-- The window's grey top bar (y -22 to -60) holds the character and plan
+-- buttons and the search box; everything else sits in the main box below it.
+local TOP_BAR_Y = -31        -- buttons and boxes in the top bar
+local MAIN_Y = -66           -- first line inside the main box
+local LIST_Y = MAIN_Y - 18   -- lists start under their heading
+local SLOTS_Y = -102
 local RIGHT_X = LEFT_X + DOLL_W + 26
 local RIGHT_W = WIDTH - RIGHT_X - 18
 local ROW_H = 36
-local MAX_ROWS = 12          -- rows in the pool (search, Farm, Alts)
+local MAX_ROWS = 11          -- rows in the pool (search, Gear, Farm, Alts)
 local SLOT_ROWS = 5          -- the slot's own items (where-to-get-it and the note take the rest)
 
 W.TABS = { "Gear", "Slot", "Stats", "Farm", "Alts" }
@@ -129,6 +134,12 @@ local function newItemButton(parent, name, width, height)
     b.sub:SetPoint("RIGHT", -4, 0)
     b.sub:SetJustifyH("LEFT")
     b.sub:SetWordWrap(false)
+    -- Done (planned and owned): the name struck through, like a ticked-off line.
+    b.strike = b:CreateTexture(nil, "OVERLAY")
+    b.strike:SetColorTexture(0.75, 0.75, 0.75, 0.9)
+    b.strike:SetHeight(1)
+    b.strike:SetPoint("LEFT", b.name, "LEFT", 0, -1)
+    b.strike:Hide()
     b.selected = b:CreateTexture(nil, "BACKGROUND")
     b.selected:SetAllPoints()
     b.selected:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
@@ -163,6 +174,12 @@ local function button(parent, name, text, width, onClick)
     local b = CreateFrame("Button", name, parent, "UIPanelButtonTemplate")
     b:SetSize(width, 22)
     b:SetText(text)
+    -- Long text is cut with "..." inside the button, never drawn past it.
+    local fs = b.GetFontString and b:GetFontString()
+    if fs then
+        fs:SetWidth(width - 16)
+        fs:SetWordWrap(false)
+    end
     if onClick then b:SetScript("OnClick", onClick) end
     return b
 end
@@ -251,8 +268,8 @@ end
 function W:SlotPoint(col, row)
     local rightRows = #self.COLUMNS[2]
     if col == 1 then
-        local step = (rightRows - 1) * ICON_STEP / (#self.COLUMNS[1] - 1)
-        return LEFT_X + INSET, SLOTS_Y - (row - 1) * step
+        -- Same spacing as the right column, from the top, like the game's page.
+        return LEFT_X + INSET, SLOTS_Y - (row - 1) * ICON_STEP
     elseif col == 2 then
         return LEFT_X + DOLL_W - ICON - INSET, SLOTS_Y - (row - 1) * ICON_STEP
     end
@@ -452,8 +469,8 @@ end
 -- --------------------------------------------------------------------------
 
 function W:BuildHeader(f)
-    local who = button(f, "QuartermasterCharacter", "", 150)
-    who:SetPoint("TOPLEFT", LEFT_X - 4, -30)
+    local who = button(f, "QuartermasterCharacter", "", 130)
+    who:SetPoint("TOPLEFT", LEFT_X - 4, TOP_BAR_Y)
     QM.Choice.Attach(who, function(_, root)
         root:CreateTitle("Character")
         local keys = {}
@@ -470,14 +487,14 @@ function W:BuildHeader(f)
     end)
     f.who = who
 
-    local plan = button(f, "QuartermasterPlan", "", 150)
+    local plan = button(f, "QuartermasterPlan", "", 204)
     plan:SetPoint("LEFT", who, "RIGHT", 6, 0)
     QM.Choice.Attach(plan, function(_, root) W:PlanMenu(root) end)
     f.plan = plan
 
     -- Renaming a plan: a box over the plan button.
     local rename = CreateFrame("EditBox", "QuartermasterPlanName", f, "InputBoxTemplate")
-    rename:SetSize(140, 20)
+    rename:SetSize(190, 20)
     rename:SetPoint("LEFT", plan, "LEFT", 6, 0)
     rename:SetAutoFocus(false)
     rename:SetMaxLetters(32)
@@ -498,7 +515,7 @@ function W:BuildHeader(f)
     -- Progress under the buttons, within the character page's width, so it
     -- never runs into the right side's headings.
     f.progress = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    f.progress:SetPoint("TOPLEFT", LEFT_X, -58)
+    f.progress:SetPoint("TOPLEFT", LEFT_X, MAIN_Y)
     f.progress:SetWidth(DOLL_W)
     f.progress:SetJustifyH("LEFT")
     f.progress:SetWordWrap(false)
@@ -507,7 +524,7 @@ function W:BuildHeader(f)
     f.bar:SetStatusBarColor(0.83, 0.63, 0.09)
     f.bar:SetMinMaxValues(0, 1)
     f.bar:SetSize(DOLL_W, 6)
-    f.bar:SetPoint("TOPLEFT", LEFT_X, -76)
+    f.bar:SetPoint("TOPLEFT", LEFT_X, MAIN_Y - 14)
     f.bar.bg = f.bar:CreateTexture(nil, "BACKGROUND")
     f.bar.bg:SetAllPoints()
     f.bar.bg:SetColorTexture(0, 0, 0, 0.5)
@@ -606,7 +623,7 @@ end
 function W:BuildSlotTab(f)
     local box = CreateFrame("EditBox", "QuartermasterSearch", f, "SearchBoxTemplate")
     box:SetSize(RIGHT_W - 96, 20)
-    box:SetPoint("TOPLEFT", RIGHT_X + 6, -32)
+    box:SetPoint("TOPLEFT", RIGHT_X + 6, TOP_BAR_Y - 1)
     box:SetAutoFocus(false)
     box:HookScript("OnTextChanged", function() W:QueueSearch() end)
     box:HookScript("OnEnterPressed", function(b) b:ClearFocus() end)
@@ -674,7 +691,7 @@ end
 -- bars (UI-Character-Info-Title) and "Label: value" lines on the page's
 -- line art, with the plan's value and the change next to today's.
 local STAT_POOL, STAT_H, STAT_HEAD_H = 24, 19, 24
-local STATS_TOP, STATS_BOTTOM = -78, -500
+local STATS_TOP, STATS_BOTTOM = LIST_Y - 18, -505
 
 local function newStatRow(parent, i)
     local r = CreateFrame("Button", "QuartermasterStat" .. i, parent)
@@ -823,7 +840,7 @@ function W:BuildStatsTab(f)
     -- Where the numbers come from, right where it acts.
     local talents = CreateFrame("CheckButton", "QuartermasterTalents", f, "UICheckButtonTemplate")
     talents:SetSize(22, 22)
-    talents:SetPoint("TOPRIGHT", -112, -28)
+    talents:SetPoint("TOPRIGHT", -112, TOP_BAR_Y + 2)
     talents.label = talents:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     talents.label:SetPoint("LEFT", talents, "RIGHT", 0, 1)
     talents.label:SetText("Character page")
@@ -1167,27 +1184,31 @@ function W:SearchItems()
     return items
 end
 
--- Every slot of the plan, like the spreadsheet: the planned item, whether
--- you have it, and where it comes from. Slots still needed first.
+-- The plan as a list, like the spreadsheet: what you still need first, then
+-- what you've got (struck through, done). Slots with nothing planned
+-- aren't listed.
 function W:GearItems()
-    local needed, rest = {}, {}
+    local needed, done = {}, {}
     for _, row in ipairs(QM.Wishlist:Rows(self.key)) do
-        local slotID = row.slotID
-        local item = { slotID = slotID, onClick = function() self:Select(slotID) end }
         if row.pick then
+            local slotID = row.slotID
             local status = QM.Wishlist:StatusText(row.status, row.from)
             local source = sourceLine(row.pick)
-            item.itemID = row.pick
-            item.sub = row.slot .. " · " .. status .. (source and (" · " .. source) or "")
-            item.hint = "Click: show this slot"
-            if OWNED[row.status] then rest[#rest + 1] = item else needed[#needed + 1] = item end
-        else
-            item.empty = row.slot
-            item.sub = "Nothing planned"
-            rest[#rest + 1] = item
+            local item = {
+                itemID = row.pick, slotID = slotID, hint = "Click: show this slot",
+                onClick = function() self:Select(slotID) end,
+            }
+            if OWNED[row.status] then
+                item.done = true
+                item.sub = row.slot .. " · " .. status
+                done[#done + 1] = item
+            else
+                item.sub = row.slot .. " · " .. status .. (source and (" · " .. source) or "")
+                needed[#needed + 1] = item
+            end
         end
     end
-    for _, it in ipairs(rest) do needed[#needed + 1] = it end
+    for _, it in ipairs(done) do needed[#needed + 1] = it end
     return needed
 end
 
@@ -1278,6 +1299,7 @@ function W:DrawList(y)
         b:SetShown(item ~= nil)
         b:ClearAllPoints()
         b:SetPoint("TOPLEFT", RIGHT_X, y - (i - 1) * ROW_H)
+        b.strike:Hide()
         if item and item.header then
             showHeader(b, item.header, item.sub)
         elseif item and item.empty then
@@ -1291,6 +1313,13 @@ function W:DrawList(y)
             b.sub:SetText(item.sub or "")
         elseif item then
             showItem(b, item.itemID)
+            if item.done then
+                b.name:SetTextColor(0.55, 0.55, 0.55)
+                b.icon:SetDesaturated(true)
+                local w = b.name.GetStringWidth and b.name:GetStringWidth()
+                if w and w > 0 then b.strike:SetWidth(w) end
+            end
+            b.strike:SetShown(item.done == true)
             if item.unusable then b.icon:SetVertexColor(1, 0.25, 0.25) else b.icon:SetVertexColor(1, 1, 1) end
             b.sub:SetText(item.sub or "")
         end
@@ -1495,7 +1524,7 @@ function W:Refresh()
     f.slotOnly:SetChecked(QM.db.settings.searchSlotOnly)
     for _, r in ipairs(f.statRows) do r:SetShown(false) end
     f.heading:ClearAllPoints()
-    f.heading:SetPoint("TOPLEFT", RIGHT_X + 4, slotTab and -60 or -34)
+    f.heading:SetPoint("TOPLEFT", RIGHT_X + 4, MAIN_Y)
     f.heading:SetPoint("RIGHT", statsTab and -140 or -18, 0)   -- clear of the talents box
     f.heading:SetWordWrap(false)
 
@@ -1503,7 +1532,7 @@ function W:Refresh()
     local planName = QM.Plans:Active(self.key).name
     if statsTab then
         self.items = {}
-        self:DrawList(-60)
+        self:DrawList(LIST_Y)
         f.heading:SetText("Stats now and with the plan \"" .. planName .. "\"")
         self:DrawStats()
         return
@@ -1521,7 +1550,8 @@ function W:Refresh()
     elseif self.tab == TAB_GEAR then
         self.items = self:GearItems()
         f.heading:SetText("Gear in the plan \"" .. planName .. "\"")
-        f.info:SetText("|cff999999Click a slot to plan it, search, or see its alternatives.|r")
+        f.info:SetText(#self.items == 0 and "Nothing planned yet: click a slot on the character to plan it."
+            or "|cff999999Struck through: you have it. Click an item to open its slot.|r")
     elseif self.tab == TAB_FARM then
         self.items = self:FarmItems()
         f.heading:SetText("Still to get for the plan \"" .. planName .. "\"")
@@ -1534,7 +1564,7 @@ function W:Refresh()
                 .. "otherwise only the Warband bank, if your account has one.")
     end
     self.offset = math.max(0, math.min(self.offset, #self.items - self:RowCount()))
-    self:DrawList(slotTab and -76 or -50)
+    self:DrawList(LIST_Y)
 end
 
 function W:SetShown(show)
