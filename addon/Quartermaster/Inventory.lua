@@ -52,10 +52,12 @@ function Inventory:ScanEquipped()
         c.links[s.id] = GetInventoryItemLink("player", s.id)
     end
     c.scanned = GetServerTime()
+    QM:Fire("INVENTORY_CHANGED")
 end
 
 function Inventory:ScanBags()
     QM:Char().bags = scan(BAGS)
+    QM:Fire("INVENTORY_CHANGED")
 end
 
 function Inventory:ScanBank()
@@ -63,6 +65,7 @@ function Inventory:ScanBank()
     local account = {}
     for id, h in pairs(scan(bankBags("AccountBankTab_"))) do account[id] = h.n end
     QM.db.accountBank = account
+    QM:Fire("INVENTORY_CHANGED")
 end
 
 function Inventory:ScanAll()

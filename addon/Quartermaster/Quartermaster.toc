@@ -24,4 +24,6 @@ Sources.lua
 Compare.lua
 Tooltip.lua
 Share.lua
+Choice.lua
+Window.lua
 Commands.lua

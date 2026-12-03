@@ -12,21 +12,12 @@ function QM:ItemText(itemID)
     return e and ("[" .. e.name .. "]") or ("item " .. itemID)
 end
 
-local STATUS = {
-    equipped = "|cff20ff20worn|r", bags = "|cff20ff20in bags|r", bank = "|cff20ff20in bank|r",
-    alt = "|cffffd100on %s|r", missing = "|cff999999needed|r",
-}
-local function statusText(status, from)
-    local s = STATUS[status] or ""
-    if status == "alt" then
-        s = s:format(from == "account bank" and "account bank" or QM:ShortName(from or "?"))
-    end
-    return s
-end
+local function statusText(status, from) return QM.Wishlist:StatusText(status, from) end
 
 local function showHelp()
     QM:Print("commands:")
-    print("  /qm - your wishlist; /qm list <name> - another character's")
+    print("  /qm - open or close the window")
+    print("  /qm list [name] - a wishlist in chat (yours, or another character's)")
     print("  /qm add <item link or ID> [slot] - make it the pick for that slot")
     print("  /qm backup <item link or ID> [slot] - add it as a backup")
     print("  /qm remove <item link or ID>")
@@ -48,6 +39,10 @@ local function findChar(name)
     end
     return nil
 end
+
+commands.toggle = function() QM.Window:Toggle() end
+commands.show = function() QM.Window:SetShown(true) end
+commands.hide = function() QM.Window:SetShown(false) end
 
 commands.list = function(arg)
     local key = findChar(arg)
@@ -171,7 +166,7 @@ commands.import = function(arg)
 end
 
 function Quartermaster_OnCompartmentClick()
-    commands.list("")
+    commands.toggle()
 end
 
 function Quartermaster_OnCompartmentEnter(_, frame)
@@ -179,6 +174,7 @@ function Quartermaster_OnCompartmentEnter(_, frame)
     GameTooltip:SetText("Quartermaster")
     local total, done, pct = QM.Wishlist:Progress(QM.me)
     GameTooltip:AddLine(string.format("%d of %d slots done (%d%%)", done, total, pct), 1, 1, 1)
+    GameTooltip:AddLine("Click: open or close", 0.7, 0.7, 0.7)
     GameTooltip:Show()
 end
 
@@ -191,7 +187,7 @@ SLASH_QUARTERMASTER2 = "/qm"
 SlashCmdList.QUARTERMASTER = function(msg)
     local cmd, arg = (msg or ""):match("^%s*(%S*)%s*(.-)%s*$")
     cmd = (cmd or ""):lower()
-    if cmd == "" then cmd = "list" end
+    if cmd == "" then cmd = "toggle" end
     local fn = commands[cmd]
     if fn then fn(arg) else showHelp() end
 end

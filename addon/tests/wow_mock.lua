@@ -25,6 +25,10 @@ function M.reset()
     M.search = nil
     M.guideOpen = false
     M.tooltipHooks = {}
+    M.named = {}
+    M.cursor = nil
+    M.focus = nil
+    M.tip = { lines = {} }
 end
 
 function M.link(id)
@@ -33,16 +37,103 @@ function M.link(id)
     return string.format("|cff0070dd|Hitem:%d::::::::60:::::|h[%s]|h|r", id, it.name)
 end
 
-local function newFrame()
-    local f = { scripts = {}, shown = true }
-    function f:RegisterEvent(e)
-        M.events[e] = M.events[e] or {}
-        table.insert(M.events[e], self)
+-- Widgets: a frame, button, edit box, font string or texture. Methods the
+-- tests care about keep state; any other method (capitalised name, like
+-- the game's) is a no-op. Lower-case keys are plain fields, nil when unset.
+local Methods = {}
+M.Methods = Methods
+
+local function runScript(w, name, ...)
+    if w.scripts[name] then w.scripts[name](w, ...) end
+    for _, h in ipairs(w.hooks[name] or {}) do h(w, ...) end
+end
+M.runScript = runScript
+
+function Methods:SetScript(n, fn) self.scripts[n] = fn end
+function Methods:GetScript(n) return self.scripts[n] end
+function Methods:HookScript(n, fn)
+    self.hooks[n] = self.hooks[n] or {}
+    table.insert(self.hooks[n], fn)
+end
+function Methods:RegisterEvent(e)
+    M.events[e] = M.events[e] or {}
+    table.insert(M.events[e], self)
+end
+function Methods:Show()
+    if self.shown then return end
+    self.shown = true
+    runScript(self, "OnShow")
+end
+function Methods:Hide()
+    if not self.shown then return end
+    self.shown = false
+    runScript(self, "OnHide")
+end
+function Methods:SetShown(v) if v then self:Show() else self:Hide() end end
+function Methods:IsShown() return self.shown end
+function Methods:IsVisible()
+    local w = self
+    while w do
+        if not w.shown then return false end
+        w = w.parent
     end
-    function f:UnregisterEvent() end
-    function f:SetScript(n, fn) self.scripts[n] = fn end
-    function f:IsShown() return self.shown end
-    return f
+    return true
+end
+function Methods:SetText(t)
+    assert(t == nil or type(t) == "string" or type(t) == "number", "SetText needs a string, got " .. type(t))
+    local old = self.text
+    self.text = t and tostring(t) or nil
+    if self.kind == "EditBox" and old ~= self.text then runScript(self, "OnTextChanged", true) end
+end
+function Methods:GetText() return self.text or (self.kind == "EditBox" and "" or nil) end
+function Methods:SetTexture(t) self.texture = t end
+function Methods:GetTexture() return self.texture end
+function Methods:SetAtlas(a) self.atlas = a end
+function Methods:SetDesaturated(v) self.desaturated = v end
+function Methods:SetSize(w, h) self.width, self.height = w, h end
+function Methods:SetWidth(w) self.width = w end
+function Methods:SetHeight(h) self.height = h end
+function Methods:GetWidth() return self.width or 0 end
+function Methods:GetHeight() return self.height or 0 end
+function Methods:SetEnabled(v) self.disabled = not v end
+function Methods:Enable() self.disabled = false end
+function Methods:Disable() self.disabled = true end
+function Methods:IsEnabled() return not self.disabled end
+function Methods:SetChecked(v) self.checked = v and true or false end
+function Methods:GetChecked() return self.checked or false end
+function Methods:SetValue(v) self.value = v end
+function Methods:GetValue() return self.value end
+function Methods:SetFocus() M.focus = self end
+function Methods:ClearFocus() if M.focus == self then M.focus = nil end end
+function Methods:HasFocus() return M.focus == self end
+function Methods:SetTextColor(r, g, b) self.color = { r, g, b } end
+function Methods:SetPoint(...) self.points = self.points or {} table.insert(self.points, { ... }) end
+function Methods:ClearAllPoints() self.points = {} end
+function Methods:GetPoint() local p = (self.points or {})[1] if p then return unpack(p) end end
+function Methods:CreateTexture() return M.widget("Texture", nil, self) end
+function Methods:CreateFontString() return M.widget("FontString", nil, self) end
+function Methods:IsMouseOver() return false end
+
+local meta = {
+    __index = function(_, k)
+        if Methods[k] then return Methods[k] end
+        if type(k) == "string" and k:match("^%u") then return noop end
+        return nil
+    end,
+}
+
+function M.widget(kind, name, parent)
+    local w = setmetatable({ kind = kind, name = name, parent = parent, scripts = {}, hooks = {},
+        shown = true }, meta)
+    if name then M.named[name] = w end
+    return w
+end
+
+-- Click a button like the player would.
+function M.click(w, mouse)
+    assert(w.shown, "clicking a hidden " .. tostring(w.name or w.kind))
+    if w.kind == "CheckButton" then w.checked = not w.checked end   -- the game flips it first
+    runScript(w, "OnClick", mouse or "LeftButton")
 end
 
 function M.fire(event, ...)
@@ -70,7 +161,25 @@ function M.install(G)
     end
     G.GetServerTime = os.time
     G.wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
-    G.CreateFrame = function() return newFrame() end
+    G.CreateFrame = function(kind, name, parent) return M.widget(kind, name, parent) end
+    G.unpack = G.unpack or table.unpack
+    G.UIParent = M.widget("Frame", "UIParent")
+    G.UISpecialFrames = {}
+    G.hooksecurefunc = function(t, name, fn)
+        local orig = t[name]
+        t[name] = function(...)
+            local r = orig(...)
+            fn(...)
+            return r
+        end
+    end
+    G.ChatFrameUtil = { InsertLink = function() return false end }
+    G.GetCursorInfo = function()
+        if M.cursor then return "item", M.cursor end
+        return nil
+    end
+    G.ClearCursor = function() M.cursor = nil end
+    G.GetInventorySlotInfo = function(name) return 0, "Interface\\PaperDoll\\" .. name end
     G.InCombatLockdown = function() return false end
     G.SlashCmdList = {}
     G.C_AddOns = { GetAddOnMetadata = function() return "test" end }
@@ -113,6 +222,8 @@ function M.install(G)
             local it = M.items[id]
             return it ~= nil and it.equipLoc ~= nil and it.equipLoc ~= ""
         end,
+        GetItemIconByID = function(id) return 1000 + id end,
+        GetItemQualityColor = function() return 1, 1, 1, "ffffffff" end,
         GetItemStats = function(link)
             local id = tonumber(link:match("item:(%d+)"))
             local it = id and M.items[id]
@@ -149,7 +260,15 @@ function M.install(G)
     G.EJ_GetInstanceInfo = function(id) return M.journalNames.instances[id] end
     G.EJ_GetEncounterInfo = function(id) return M.journalNames.encounters[id] end
 
-    G.GameTooltip = { SetOwner = noop, SetText = noop, AddLine = noop, Show = noop, Hide = noop }
+    local tip = M.widget("GameTooltip", "GameTooltip")
+    function tip:SetOwner() M.tip = { lines = {} } end
+    function tip:SetText(t) M.tip.lines = { t } end
+    function tip:AddLine(t) table.insert(M.tip.lines, t) end
+    function tip:SetItemByID(id)
+        M.tip.itemID = id
+        for _, h in ipairs(M.tooltipHooks) do h.fn(tip, { id = id }) end
+    end
+    G.GameTooltip = tip
     G.TooltipDataProcessor = {
         AddTooltipPostCall = function(kind, fn) table.insert(M.tooltipHooks, { kind = kind, fn = fn }) end,
     }
@@ -157,12 +276,9 @@ end
 
 -- Show an item tooltip; returns the lines hooks added.
 function M.tooltip(G, itemID)
-    local lines = {}
-    local tip = { AddLine = function(_, text) lines[#lines + 1] = text end }
-    G.GameTooltip.AddLine = tip.AddLine
-    for _, h in ipairs(M.tooltipHooks) do h.fn(G.GameTooltip, { id = itemID }) end
-    G.GameTooltip.AddLine = noop
-    return lines
+    G.GameTooltip:SetOwner()
+    G.GameTooltip:SetItemByID(itemID)
+    return M.tip.lines
 end
 
 M.reset()

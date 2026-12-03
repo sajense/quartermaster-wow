@@ -83,11 +83,13 @@ Every character's wishlist and gear are saved account-wide, so:
    backups, progress, BoE-to-alt matching, tooltip lines, stat diff,
    journal search + bundled index search, share strings, slash commands,
    headless tests.
-2. **Window.** A character-sheet-style panel: 16 slots in two columns like
-   the paper doll, icon + name + status (worn / bags / bank / on an alt),
-   the progress header, a character dropdown (alts are read-only), and the
-   search box with results. Gamepad navigable through `Choice.lua` (from
-   DeckHand), since menus opened by add-ons are blocked in gamepad mode.
+2. **Window (done, untested in game).** A character-sheet-style panel: 16
+   slots in two columns like the paper doll, icon + name + status (worn /
+   bags / bank / on an alt), the progress bar, a character list (alts can
+   be edited too, handy for a BoE you just found for one), the search box
+   with results, and the alts view. Handed to Forever's gamepad navigation
+   like DeckHand's window; the character list is `Choice.lua`, since menus
+   opened by add-ons are blocked in gamepad mode.
 3. **Data.** Item index workflow, source table, sheet import.
 4. **Nice to have.** Loot alert when a wishlist item drops or comes up for
    a roll, Decky installer like the other two, presets to share

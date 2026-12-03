@@ -98,6 +98,20 @@ function Wishlist:Owned(key, itemID)
     return OWNED[self:Status(key, itemID)] or false
 end
 
+local STATUS = {
+    equipped = "|cff20ff20worn|r", bags = "|cff20ff20in bags|r", bank = "|cff20ff20in bank|r",
+    alt = "|cffffd100on %s|r", missing = "|cff999999needed|r",
+}
+
+-- "worn", "in bags", "on Tank", ... coloured for display.
+function Wishlist:StatusText(status, from)
+    local s = STATUS[status] or ""
+    if status == "alt" then
+        s = s:format(from == "account bank" and "account bank" or QM:ShortName(from or "?"))
+    end
+    return s
+end
+
 -- Slots in paper-doll order with the pick and its status, for display.
 -- When the same item is the pick for two slots (two of one ring), each
 -- slot needs its own copy: the second only counts as owned with two.

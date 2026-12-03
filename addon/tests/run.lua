@@ -368,7 +368,7 @@ tests["slash commands run end to end"] = function()
     slash("add 101 back")
     has(printed(), "can't add")
     slash("add 105")
-    slash("")
+    slash("list")
     has(printed(), "3 slots")
     has(printed(), "in bags")
     slash("compare " .. wow.link(101))
@@ -510,6 +510,241 @@ tests["import skips items in the wrong slot and repeats"] = function()
     assert(#QM.Wishlist:Get(QM.me, 1) == 1 and QM.Wishlist:Get(QM.me, 2)[1] == nil)
     slash("import QM1;1:103")
     has(printed(), "imported 0 items (1 skipped")
+end
+
+-- Window ----------------------------------------------------------------------
+
+local function win() return wow.named.QuartermasterFrame end
+local function slotButton(id) return wow.named["QuartermasterSlot" .. id] end
+local function row(i) return wow.named["QuartermasterRow" .. i] end
+local function shownRows()
+    local out = {}
+    for i = 1, 8 do
+        local r = row(i)
+        if r and r.shown then out[#out + 1] = r end
+    end
+    return out
+end
+
+-- Type into the search box and let the debounce and journal finish.
+local function typeSearch(text)
+    wow.named.QuartermasterSearch:SetText(text)
+    wow.runTimers()
+end
+
+tests["window: /qm and the minimap button open and close it"] = function()
+    boot()
+    assert(win() == nil, "built on first open")
+    slash("")
+    assert(win() and win().shown)
+    slash("")
+    assert(not win().shown)
+    _G.Quartermaster_OnCompartmentClick()
+    assert(win().shown)
+    local found = false
+    for _, name in ipairs(_G.UISpecialFrames) do if name == "QuartermasterFrame" then found = true end end
+    assert(found, "Escape closes it")
+end
+
+tests["window: slots show pick, status, backups and progress"] = function()
+    local QM = boot(nil, function()
+        wow.equipped[1] = 101
+        wow.bags[0] = { [1] = { itemID = 105 } }
+    end)
+    QM.Wishlist:Add(QM.me, 101)
+    QM.Wishlist:Add(QM.me, 102, nil, true)
+    QM.Wishlist:Add(QM.me, 105)
+    QM.Wishlist:Add(QM.me, 103)
+    slash("")
+    local head = slotButton(1)
+    assert(head.name.text == "Backwood Helm")
+    assert(head.sub.text:find("worn", 1, true))
+    assert(head.backups.text == "+1")
+    assert(slotButton(15).sub.text:find("in bags", 1, true))
+    assert(slotButton(11).sub.text:find("needed", 1, true))
+    local legs = slotButton(7)
+    assert(legs.name.text == "Legs" and legs.icon.desaturated and legs.icon.texture:find("LegsSlot"))
+    assert(win().progress.text == "2 of 3 slots · 67%", win().progress.text)
+    assert(math.abs(win().bar.value - 2 / 3) < 0.01)
+end
+
+tests["window: selecting a slot shows pick and backups; click promotes, right-click removes"] = function()
+    local QM = boot()
+    QM.Wishlist:Add(QM.me, 101)
+    QM.Wishlist:Add(QM.me, 102, nil, true)
+    slash("")
+    wow.click(slotButton(1))
+    assert(win().heading.text == "Head")
+    local rows = shownRows()
+    assert(#rows == 2)
+    assert(rows[1].name.text == "Backwood Helm" and rows[1].sub.text:find("^Pick"))
+    assert(rows[2].sub.text:find("^Backup 1"))
+    wow.click(rows[2])                              -- make the backup the pick
+    assert(QM.Wishlist:Get(QM.me, 1)[1] == 102)
+    assert(slotButton(1).name.text == "Old Cap", "slot redrawn")
+    wow.click(row(2), "RightButton")                -- remove Backwood Helm
+    assert(#QM.Wishlist:Get(QM.me, 1) == 1)
+    assert(#shownRows() == 1)
+end
+
+tests["window: slot info shows where to get it and stat changes"] = function()
+    local QM = boot(nil, function() wow.equipped[1] = 102 end)
+    QM.Wishlist:Add(QM.me, 101)
+    QM.Sources:SetNote(101, "Quest in Dire Maul")
+    slash("")
+    wow.click(slotButton(1))
+    local info = win().info.text
+    assert(info:find("Quest in Dire Maul", 1, true))
+    assert(info:find("+15 Agility", 1, true), info)
+    wow.click(slotButton(7))
+    assert(win().info.text:find("Nothing picked", 1, true))
+end
+
+tests["window: search fills the list; click adds the pick, right-click a backup"] = function()
+    local QM = boot()
+    wow.journal = { { id = 101, instanceID = 1, encounterID = 10 } }
+    wow.journalNames.instances[1] = "Dire Maul"
+    wow.journalNames.encounters[10] = "Tendris"
+    slash("")
+    wow.click(slotButton(1))
+    typeSearch("cap")
+    assert(win().heading.text == "1 found for Head", win().heading.text)
+    wow.click(row(1))
+    assert(QM.Wishlist:Get(QM.me, 1)[1] == 102)
+    typeSearch("helm")
+    assert(row(1).sub.text == "Tendris, Dire Maul", row(1).sub.text)
+    wow.click(row(1), "RightButton")
+    assert(QM.Wishlist:Get(QM.me, 1)[2] == 101, "added as backup")
+    typeSearch("")
+    assert(win().heading.text == "Head", "empty box goes back to the slot")
+end
+
+tests["window: 'this slot' filter, and results going to their own slot"] = function()
+    local QM = boot()
+    slash("")
+    wow.click(slotButton(1))                        -- Head selected
+    typeSearch("baron")
+    assert(#shownRows() == 0, "no head items called baron")
+    wow.click(wow.named.QuartermasterSlotOnly)      -- untick: all slots
+    assert(QM.db.settings.searchSlotOnly == false)
+    wow.runTimers()
+    assert(#shownRows() == 2)
+    local cape
+    for _, r in ipairs(shownRows()) do if r.item.itemID == 105 then cape = r end end
+    wow.click(cape)
+    assert(QM.Wishlist:Get(QM.me, 15)[1] == 105, "went to Back, not Head")
+    assert(QM.Window.slotID == 15, "selection follows")
+end
+
+tests["window: shift-clicking an item into the search box searches it"] = function()
+    boot()
+    slash("")
+    local box = wow.named.QuartermasterSearch
+    box:SetFocus()
+    _G.ChatFrameUtil.InsertLink(wow.link(105))
+    wow.runTimers()
+    assert(box.text == wow.link(105))
+    assert(row(1).shown and row(1).item.itemID == 105)
+    box:ClearFocus()
+    _G.ChatFrameUtil.InsertLink(wow.link(101))
+    assert(box.text == wow.link(105), "only while the box has focus")
+end
+
+tests["window: dropping an item on a slot makes it the pick"] = function()
+    local QM = boot()
+    slash("")
+    wow.cursor = 101
+    wow.runScript(slotButton(1), "OnReceiveDrag")
+    assert(QM.Wishlist:Get(QM.me, 1)[1] == 101 and wow.cursor == nil)
+    wow.cursor = 105                                -- a cloak dropped on Head
+    wow.click(slotButton(1))
+    assert(QM.Wishlist:Get(QM.me, 15)[1] == 105, "put in Back instead")
+    assert(QM.Window.slotID == 15)
+    wow.cursor = 109                                -- not gear
+    wow.click(slotButton(1))
+    has(printed(), "can't add")
+end
+
+tests["window: character list switches to an alt, whose list can be edited"] = function()
+    local QM = boot()
+    QM.Wishlist:Add(QM.me, 101)
+    QM = relog(QM, { name = "Tank", level = 42 })
+    slash("")
+    assert(win().who.text == "Tank (42)")
+    wow.click(win().who)                            -- open the list
+    local list = wow.named.QuartermasterChoiceList
+    assert(list and list.shown)
+    local hunterRow
+    for i = 1, 14 do
+        local r = wow.named["QuartermasterChoiceRow" .. i]
+        if r and r.shown and r.text.text and r.text.text:find("Huntress", 1, true) then hunterRow = r end
+    end
+    assert(hunterRow, "Huntress listed")
+    wow.click(hunterRow)
+    assert(not list.shown, "list closes")
+    assert(win().who.text == "Huntress (60)")
+    assert(slotButton(1).name.text == "Backwood Helm")
+    wow.click(slotButton(1))
+    wow.click(row(1), "RightButton")
+    assert(#QM.Wishlist:Get("Huntress-Stormwind", 1) == 0, "edited the hunter's list from the tank")
+end
+
+tests["window: alts view lists BoE gear and redraws when bags change"] = function()
+    local QM = boot()
+    QM.Wishlist:Add(QM.me, 105)
+    QM = relog(QM, { name = "Tank" })
+    slash("")
+    local button = wow.named.QuartermasterAltsButton
+    assert(button.text == "Gear between your characters")
+    wow.bags[0] = { [1] = { itemID = 105 } }
+    wow.fire("BAG_UPDATE_DELAYED")
+    assert(button.text == "BoE for your other characters (1)", button.text)
+    wow.click(button)
+    assert(win().heading.text == "Gear to pass between characters")
+    assert(row(1).shown and row(1).sub.text:find("→ Huntress, Back (pick) by mail", 1, true))
+    wow.click(button)
+    assert(win().heading.text == "Head")
+end
+
+tests["window: hovering a slot shows the item, where to get it and wanted-by"] = function()
+    local QM = boot(nil, function() wow.equipped[1] = 102 end)
+    QM.Wishlist:Add(QM.me, 101)
+    QM.Sources:SetNote(101, "Quest in Dire Maul")
+    slash("")
+    wow.runScript(slotButton(1), "OnEnter")
+    local text = table.concat(wow.tip.lines, "\n")
+    assert(wow.tip.itemID == 101)
+    has(text, "Wanted by You: Head, pick")
+    has(text, "Quest in Dire Maul")
+    has(text, "+15 Agility")
+    wow.runScript(slotButton(7), "OnEnter")
+    has(table.concat(wow.tip.lines, "\n"), "Empty")
+end
+
+tests["window: scrolls long lists with the mouse wheel"] = function()
+    local QM = boot()
+    for id = 200, 211 do
+        ITEMS[id] = { name = "Helm " .. id, equipLoc = "INVTYPE_HEAD", quality = 2 }
+        QM.Wishlist:Add(QM.me, id, nil, true)
+    end
+    slash("")
+    wow.click(slotButton(1))
+    assert(#shownRows() == 8)
+    local first = row(1).item.itemID
+    wow.runScript(win(), "OnMouseWheel", -1)
+    assert(row(1).item.itemID ~= first)
+    for _ = 1, 20 do wow.runScript(win(), "OnMouseWheel", -1) end
+    assert(row(8).item.itemID == 211, "stops at the end")
+    for id = 200, 211 do ITEMS[id] = nil end
+end
+
+tests["window: remembers where it was dragged"] = function()
+    local QM = boot()
+    slash("")
+    win().points = { { "TOPLEFT", "UIParent", "TOPLEFT", 100, -50 } }
+    wow.runScript(win(), "OnDragStop")
+    local p = QM.db.window.point
+    assert(p[1] == "TOPLEFT" and p[4] == 100 and p[5] == -50)
 end
 
 -- Run

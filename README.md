@@ -10,8 +10,28 @@ Class-neutral: any class, any spec, any goal (pre-raid, leveling, a
 transmog set). It's a best-in-slot spreadsheet that lives in the game and
 updates itself.
 
-> **Early days.** The core works and is tested; the window comes next.
-> Until then everything is a `/qm` command. See [docs/plan.md](docs/plan.md).
+> **Early days:** not tested in game yet. See [docs/plan.md](docs/plan.md).
+
+## The window
+
+`/qm` or the minimap add-on button opens it.
+
+- **Left:** your 16 slots, laid out like the character sheet, each with its
+  pick and whether you have it (worn, in bags, in bank, on an alt). The bar
+  on top is your progress. Drop an item from your bags on a slot to make it
+  the pick.
+- **Right:** the selected slot's pick and backups, where to get the pick and
+  what it would change. Click a backup to make it the pick, right-click to
+  remove it.
+- **Search:** type a name, or shift-click an item into the box. Click a
+  result to make it the pick, right-click to add it as a backup. "This slot"
+  limits results to the selected slot.
+- **Characters:** the button at the top left switches to any of your
+  characters. Their lists can be edited from here too.
+- **BoE for your other characters:** the button at the bottom lists unbound
+  gear you carry that another character wants, and gear waiting for you.
+
+Works with a gamepad in Forever's gamepad mode.
 
 ## Features
 
@@ -42,8 +62,8 @@ updates itself.
 
 | Command | |
 |---|---|
-| `/qm` | your wishlist with progress |
-| `/qm list <name>` | another character's |
+| `/qm` | open or close the window |
+| `/qm list [name]` | a wishlist in chat (yours or another character's) |
 | `/qm add <item> [slot]` | make it the pick (shift-click an item to paste its link) |
 | `/qm backup <item> [slot]` | add it as a backup |
 | `/qm remove <item>` | |
