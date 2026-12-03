@@ -1663,7 +1663,7 @@ tests["map: dungeon entrances and places seen in game; the game's own map pin"] 
     local button = wow.named.QuartermasterShowOnMap
     assert(button.shown)
     wow.click(button)
-    assert(pin[1] == 1415 and tracked == true and opened == 1415)
+    assert(pin[1] == 1415 and tracked == true and opened == nil, "pin and track, but don't open the map")
     has(printed(), "map pin: Deadmines (entrance)")
     wow.click(slotButton(7))
     assert(not button.shown, "nothing planned there")

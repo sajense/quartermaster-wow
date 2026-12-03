@@ -138,7 +138,7 @@ commands.map = function(arg)
         return
     end
     local ok, why = QM.Map:Show(place)
-    if ok then QM:Print("map pin: %s", place[4]) else QM:Print("can't show it on the map: %s", why) end
+    if ok then QM:Print("map pin: %s. Open your map to see it; the game shows the way.", place[4]) else QM:Print("can't show it on the map: %s", why) end
 end
 
 commands.sources = function()

@@ -45,7 +45,7 @@ local MAX_ROWS = 12          -- rows in the pool (search, Farm, Alts)
 local SLOT_ROWS = 5          -- the slot's own items (where-to-get-it and the note take the rest)
 
 W.TABS = { "Gear", "Slot", "Stats", "Farm", "Alts" }
-local TAB_GEAR, TAB_SLOT, TAB_STATS, TAB_FARM, TAB_ALTS = 1, 2, 3, 4, 5
+local TAB_GEAR, TAB_SLOT, TAB_STATS, TAB_FARM = 1, 2, 3, 4   -- 5: Alts
 W.TAB_GEAR, W.TAB_SLOT, W.TAB_STATS, W.TAB_FARM, W.TAB_ALTS = 1, 2, 3, 4, 5
 
 -- Character page order: left column, right column, weapons underneath.
@@ -858,7 +858,7 @@ function W:Build()
     f:SetSize(WIDTH, HEIGHT)
     local p = QM.db.window.point
     f:SetPoint(p[1], p[2], p[3], p[4], p[5])
-    f:SetFrameStrata("HIGH")
+    f:SetFrameStrata("MEDIUM")    -- like the game's own panels: the world map opens above it
     f:SetToplevel(true)
     f:EnableMouse(true)
     f:SetMovable(true)
@@ -996,7 +996,7 @@ end
 function W:ShowPlace(place)
     local ok, why = QM.Map:Show(place)
     if ok then
-        QM:Print("map pin: %s", place[4])
+        QM:Print("map pin: %s. Open your map to see it; the game shows the way.", place[4])
     else
         QM:Print("can't show it on the map: %s", why)
     end
