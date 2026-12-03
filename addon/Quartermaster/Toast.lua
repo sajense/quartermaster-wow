@@ -68,9 +68,9 @@ function Toast:Message(itemID)
     local text
     if mine then
         text = string.format("%s, %s", QM.Slots:Name(w.slotID), rank)
-        if alt then text = text .. string.format(" · also planned by %s", QM:ShortName(alt.key)) end
+        if alt then text = text .. string.format(" · also planned by %s", QM:ColoredName(alt.key)) end
     else
-        text = string.format("For %s: %s, %s. Send it on.", QM:ShortName(w.key), QM.Slots:Name(w.slotID), rank)
+        text = string.format("For %s: %s, %s. Send it on.", QM:ColoredName(w.key), QM.Slots:Name(w.slotID), rank)
     end
     return text, w
 end

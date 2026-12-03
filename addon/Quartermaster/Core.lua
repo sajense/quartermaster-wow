@@ -91,6 +91,15 @@ end
 
 -- A character's first name, or "First Surname" when another of your
 -- characters has the same first name.
+-- A character's name in its class colour, as the game shows names.
+function QM:ColoredName(key)
+    local name = self:ShortName(key)
+    local c = self.db and self.db.chars[key]
+    local color = c and c.class and C_ClassColor and C_ClassColor.GetClassColor(c.class)
+    if color and color.WrapTextInColorCode then return color:WrapTextInColorCode(name) end
+    return name
+end
+
 function QM:ShortName(key)
     local first, rest = key:match("^(.-)%-(.*)$")
     if not first then return key end

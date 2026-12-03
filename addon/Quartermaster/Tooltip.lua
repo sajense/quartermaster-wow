@@ -11,7 +11,7 @@ function Tooltip:Lines(itemID)
     if not itemID or not QM.db.settings.tooltip then return out end
     for _, w in ipairs(QM.Wishlist:WhoWants(itemID)) do
         if w.key ~= QM.me or QM.db.settings.tooltipSelf then
-            local who = w.key == QM.me and "You" or QM:ShortName(w.key)
+            local who = w.key == QM.me and "You" or QM:ColoredName(w.key)
             local rank = w.rank == 1 and "" or (", alternative " .. (w.rank - 1))
             local status = QM.Wishlist:Status(w.key, itemID)
             local have = (status == "equipped" or status == "bags" or status == "bank") and " (have it)" or ""

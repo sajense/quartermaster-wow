@@ -53,7 +53,7 @@ commands.list = function(arg)
     local key = findChar(arg)
     if not key then QM:Print("no character called %s (log in on it once)", arg) return end
     local total, done, pct = QM.Wishlist:Progress(key)
-    QM:Print("%s: %d of %d planned items owned (%d%%)", QM:ShortName(key), done, total, pct)
+    QM:Print("%s: %d of %d planned items owned (%d%%)", QM:ColoredName(key), done, total, pct)
     for _, row in ipairs(QM.Wishlist:Rows(key)) do
         if row.pick then
             local backups = #row.items > 1 and string.format(" +%d alternative%s", #row.items - 1,
@@ -178,12 +178,12 @@ commands.alts = function()
     local waiting = QM.Alts:Waiting(QM.me)
     if #give == 0 and #waiting == 0 then QM:Print("nothing to pass between your characters") return end
     for _, g in ipairs(give) do
-        QM:Print("%s for %s (%s, %s) by %s", QM:ItemText(g.itemID), QM:ShortName(g.to),
+        QM:Print("%s for %s (%s, %s) by %s", QM:ItemText(g.itemID), QM:ColoredName(g.to),
             QM.Slots:Name(g.slotID), g.rank == 1 and "planned" or "alternative", g.route)
     end
     for _, w in ipairs(waiting) do
         QM:Print("%s for your %s is %s", QM:ItemText(w.itemID), QM.Slots:Name(w.slotID),
-            w.from == "Warband bank" and "in the Warband bank" or ("on " .. QM:ShortName(w.from)))
+            w.from == "Warband bank" and "in the Warband bank" or ("on " .. QM:ColoredName(w.from)))
     end
 end
 

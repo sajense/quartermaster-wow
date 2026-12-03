@@ -555,6 +555,18 @@ local function slotItem(slotID)
     return slotButton(slotID).itemID
 end
 
+-- The Stats tab's shown line for a stat (or a category title), by its text.
+local function statRow(text)
+    for i = 1, 24 do
+        local r = wow.named["QuartermasterStat" .. i]
+        if r and r.shown and r.stat
+            and ((r.stat.header and r.title.text == text) or r.label.text == text .. ":") then
+            return r, i
+        end
+    end
+    return nil
+end
+
 local function typeSearch(text)
     wow.named.QuartermasterSearch:SetText(text)
     wow.runTimers()
@@ -723,13 +735,13 @@ tests["window: alts view lists BoE gear and redraws when bags change"] = functio
     QM.Wishlist:Add(QM.me, 105)
     relog(QM, { name = "Tank" })
     slash("")
-    wow.click(wow.named.QuartermasterFrameTab4)
+    wow.click(wow.named.QuartermasterFrameTab5)
     assert(win().heading.text == "Gear to pass between your characters")
     assert(not row(1).shown)
     wow.bags[0] = { [1] = { itemID = 105 } }
     wow.fire("BAG_UPDATE_DELAYED")
     assert(row(1).shown and row(1).sub.text:find("for Huntress, Back (planned) by mail", 1, true))
-    wow.click(wow.named.QuartermasterFrameTab1)
+    wow.click(wow.named.QuartermasterFrameTab2)
     assert(win().heading.text == "Head")
 end
 
@@ -908,39 +920,43 @@ tests["window: plan menu makes a plan from equipped gear and renames it"] = func
     local QM = boot(nil, function() wow.equipped[1] = 102 end)
     QM.Wishlist:Add(QM.me, 101)
     slash("")
-    assert(win().plan.text == "Main")
+    assert(win().plan.text == "Plan: Main")
     wow.click(win().plan)
     wow.click(choiceRow("New plan from equipped gear"))
     local box = wow.named.QuartermasterPlanName
-    assert(box.text == "Current gear" and win().plan.text == "", "the box, not the button text underneath")
+    assert(box.text == "From equipped gear" and win().plan.text == "", "the box, not the button text underneath")
     assert(slotItem(1) == 102)
     assert(box.shown and box:HasFocus(), "asks for a name")
     box:SetText("Today")
     wow.runScript(box, "OnEnterPressed")
-    assert(win().plan.text == "Today" and not box.shown)
+    assert(win().plan.text == "Plan: Today" and not box.shown)
     wow.click(win().plan)
     wow.click(choiceRow("Main"))
     assert(slotItem(1) == 101)
     wow.click(win().plan)
     wow.click(choiceRow("Delete this plan"))
     wow.click(choiceRow("Yes, delete Main"))
-    assert(win().plan.text == "Today" and #QM.Plans:List(QM.me) == 1)
+    assert(win().plan.text == "Plan: Today" and #QM.Plans:List(QM.me) == 1)
 end
 
 tests["window: stats tab lists stats, click focuses one"] = function()
     local QM = boot(nil, function() wow.equipped[1] = 102 end)
     QM.Wishlist:Add(QM.me, 101)
     slash("")
-    wow.click(wow.named.QuartermasterFrameTab2)
-    local first = wow.named.QuartermasterStat1
-    assert(first.shown and first.label.text == "Agility")
-    assert(first.now.text == "5" and first.plan.text == "20" and first.delta.text == "+15")
-    local second = wow.named.QuartermasterStat2
-    assert(second.label.text == "Stamina" and second.delta.text == "-2")
-    wow.click(second)
+    wow.click(wow.named.QuartermasterFrameTab3)
+    local primary, at = statRow("Primary Attributes")
+    assert(primary and primary.bg.atlas == "UI-Character-Info-Title", "the character page's category bar")
+    local agility = statRow("Agility")
+    assert(agility and agility.now.text == "5" and agility.plan.text == "20" and agility.delta.text == "+15")
+    assert(agility.bg.atlas == "UI-Character-Info-Line-Bounce2")
+    local stamina = statRow("Stamina")
+    assert(stamina.delta.text == "-2")
+    wow.click(stamina)
     assert(QM.Plans:Focus(QM.me).ITEM_MOD_STAMINA_SHORT)
-    assert(wow.named.QuartermasterStat1.label.text == "Stamina", "focus stat moves to the top")
-    has(win().info.text, "Item stats only")
+    local focus, fi = statRow("Focus")
+    assert(focus and fi == 1 and wow.named.QuartermasterStat2.label.text == "Stamina:", "focus stats come first")
+    assert(at, "categories")
+    has(win().statSource.text, "From the gear alone")
 end
 
 tests["window: farm tab groups by dungeon; clicking an item opens its slot"] = function()
@@ -948,11 +964,11 @@ tests["window: farm tab groups by dungeon; clicking an item opens its slot"] = f
     QM.db.drops[105] = { { instance = "Stratholme", boss = "Baron Rivendare" } }
     QM.Wishlist:Add(QM.me, 105)
     slash("")
-    wow.click(wow.named.QuartermasterFrameTab3)
+    wow.click(wow.named.QuartermasterFrameTab4)
     assert(row(1).item.header == "Stratholme" and not row(1).icon.shown)
     assert(row(2).item.itemID == 105 and row(2).sub.text == "Back · Baron Rivendare")
     wow.click(row(2))
-    assert(QM.Window.tab == 1 and QM.Window.slotID == 15 and win().heading.text == "Back")
+    assert(QM.Window.tab == QM.Window.TAB_SLOT and QM.Window.slotID == 15 and win().heading.text == "Back")
 end
 
 tests["window: slot note is saved per plan"] = function()
@@ -1136,19 +1152,20 @@ end
 tests["window: hit line, menu and tooltip in the Stats tab"] = function()
     local QM = hunterWithHit()
     slash("")
-    wow.click(wow.named.QuartermasterFrameTab2)
-    local hit = wow.named.QuartermasterHit
-    assert(hit.shown)
-    has(hit.text.text, "Ranged hit 5.0% now, 7.0% planned")
+    wow.click(wow.named.QuartermasterFrameTab3)
+    local hit = statRow("Ranged hit chance")
+    assert(hit and hit.now.text == "5.0%" and hit.plan.text == "7.0%" and hit.delta.text == "+2.0%")
+    assert(statRow(QM.Hit.TYPES and "Modifiers" or "Modifiers"), "under Modifiers, as on the character page")
     wow.click(hit)
     wow.click(choiceRow("Raid bosses: 8% (WoW Forever guides)"))
     assert(QM.Hit:TargetFor(QM.me) == 8)
-    has(hit.text.text, "1.0% to go (target 8.0%)")
+    hit = statRow("Ranged hit chance")
+    assert(hit.plan.color[2] < 1 and hit.plan.color[1] == 1, "short of the target: orange")
     wow.runScript(hit, "OnEnter")
     local tip = table.concat(wow.tip.lines, "\n")
     has(tip, "Hunter hit cap note for level 60.")
     has(tip, "Your pet inherits your hit chance.")
-    wow.click(wow.named.QuartermasterFrameTab1)
+    wow.click(wow.named.QuartermasterFrameTab2)
     assert(not hit.shown)
     slash("stats")
     has(printed(), "Ranged hit 5.0% now")
@@ -1237,14 +1254,14 @@ tests["options page, window checkbox and /qm talents share one setting"] = funct
     setting.set(false)
     assert(QM.db.settings.includeTalents == false)
     slash("")
-    wow.click(wow.named.QuartermasterFrameTab2)
+    wow.click(wow.named.QuartermasterFrameTab3)
     local box = wow.named.QuartermasterTalents
     assert(box.shown and box.checked == false)
-    has(win().info.text, "talents, race and buffs are switched off")
+    has(win().statSource.text, "From the gear alone")
     wow.click(box)
     assert(QM.db.settings.includeTalents == true and setting.get() == true)
-    has(win().info.text, "your character sheet, talents, race and buffs included")
-    assert(wow.named.QuartermasterStat1.label.text == "Strength")
+    has(win().statSource.text, "From your character page")
+    assert(statRow("Strength"))
     slash("talents off")
     assert(not QM.Stats:IncludeTalents() and box.checked == false)
     slash("options")
@@ -1519,6 +1536,37 @@ tests["atlasloot: not installed, or changed beyond recognition: no errors"] = fu
     _G.AtlasLoot = nil
 end
 
+tests["window: the Gear tab lists the plan, needed first, with sources; click opens the slot"] = function()
+    local QM = boot(nil, function() wow.equipped[1] = 101 end)
+    QM.Wishlist:Add(QM.me, 101)                       -- owned (worn)
+    QM.Wishlist:Add(QM.me, 105)                       -- needed
+    QM.db.drops[105] = { { instance = "Stratholme", boss = "Baron Rivendare" } }
+    slash("")
+    assert(QM.Window.tab == QM.Window.TAB_GEAR, "opens on the Gear tab")
+    has(win().heading.text, "Gear in the plan")
+    assert(row(1).item.itemID == 105, "needed first")
+    has(row(1).sub.text, "Back · ")
+    has(row(1).sub.text, "Baron Rivendare, Stratholme")
+    assert(row(2).item.itemID == 101)
+    local empty
+    for _, r in ipairs(shownRows()) do if r.item.empty == "Neck" then empty = r end end
+    assert(empty and empty.sub.text == "Nothing planned")
+    wow.click(row(1))
+    assert(QM.Window.tab == QM.Window.TAB_SLOT and win().heading.text == "Back")
+end
+
+tests["names: other characters in their class colour"] = function()
+    local QM = boot(nil, function()
+        _G.C_ClassColor = { GetClassColor = function(class)
+            return { WrapTextInColorCode = function(_, text) return "|c" .. class .. "|" .. text .. "|r" end }
+        end }
+    end)
+    QM.Wishlist:Add(QM.me, 105)
+    relog(QM, { name = "Tank", class = "WARRIOR" })
+    has(table.concat(wow.tooltip(_G, 105), "\n"), "Planned by |cHUNTER|Huntress|r: Back")
+    _G.C_ClassColor = nil
+end
+
 -- Right-click on the game's character page, toasts, map ------------------------
 
 tests["character page: right-click a slot opens Quartermaster on it; tooltip says so"] = function()
@@ -1671,7 +1719,8 @@ tests["window: the model wears the plan, or what's worn; not for alts"] = functi
     model.dressed = nil
     QM.Window:Refresh()
     assert(#tried == 1 and tried[1][1]:find("item:101", 1, true), "the planned item, not alternatives")
-    wow.click(wow.named.QuartermasterViewWorn)
+    wow.click(wow.named.QuartermasterPreview)          -- untick: what's equipped
+    has(model.caption or win().modelCaption.text, "Equipped")
     assert(#tried == 1, "worn: nothing tried on")
     QM.Window:Refresh()
     assert(#tried == 1, "no re-dressing when nothing changed")
@@ -1679,7 +1728,7 @@ tests["window: the model wears the plan, or what's worn; not for alts"] = functi
     QM = relog(QM, { name = "Tank" })
     slash("")
     QM.Window:ShowChar("Huntress-Stormwind")
-    assert(not wow.named.QuartermasterModel.shown and wow.named.QuartermasterViewPlan.disabled,
+    assert(not wow.named.QuartermasterModel.shown and not wow.named.QuartermasterPreview.shown,
         "another character: no model")
 end
 
@@ -1757,13 +1806,14 @@ tests["expertise: melee plans against the 6.5% dodge cap"] = function()
     local x = QM.Hit:Expertise(QM.me)
     assert(x.now == 2 and x.plan == 3 and math.abs(x.short - 3.5) < 1e-9)
     slash("")
-    wow.click(wow.named.QuartermasterFrameTab2)
-    local line = wow.named.QuartermasterExpertise
-    assert(line.shown)
-    has(line.text.text, "Expertise 2.0% now, 3.0% planned")
-    has(line.text.text, "3.5% to go (dodge 6.5%)")
+    wow.click(wow.named.QuartermasterFrameTab3)
+    local line = statRow("Expertise")
+    assert(line and line.now.text == "2.0%" and line.plan.text == "3.0%")
+    assert(line.plan.color[2] < 1, "short of the dodge cap")
+    wow.runScript(line, "OnEnter")
+    has(table.concat(wow.tip.lines, "\n"), "6.5%")
     QM.Hit:SetType(QM.me, "ranged")
-    assert(QM.Hit:Expertise(QM.me) == nil and not line.shown)
+    assert(QM.Hit:Expertise(QM.me) == nil and not statRow("Expertise"))
 end
 
 -- Forever specifics -----------------------------------------------------------

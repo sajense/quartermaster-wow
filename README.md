@@ -25,15 +25,21 @@ works with a gamepad in Forever's gamepad mode too.
   when you own it, "+2" for alternatives, and a red tint when that
   character can't use it. The slots and the character are the game's own
   character page pieces (gear slot frames, quality borders, the character
-  scene with its race background and turn/zoom buttons). The character
-  wears the plan, or what you wear now (Plan / Worn). Drop an item
+  scene with its race background and turn/zoom buttons). With "Preview
+  this plan" ticked the character wears the plan's gear, like the
+  dressing room; unticked, what you have equipped. Drop an item
   from your bags on a slot to plan it.
+- **Gear tab** (opens first): the whole plan as a list, like the
+  spreadsheet: each slot's planned item, whether you have it and where it
+  comes from, slots still needed first. Click one to open its slot.
 - **Slot tab:** search (type a name, or shift-click an item into the box;
   gear the character can't use is marked and listed last), the slot's
   planned item and alternatives, where to get it, what it changes
   against what you wear, its item set, and a note for the slot (the
   enchant, a reminder).
-- **Stats tab:** first your hit chance, now and with the plan, against a
+- **Stats tab:** laid out like the character page's stats (Weapons,
+  Primary Attributes, Modifiers, Defense, with the page's own category
+  bars and lines), each stat now, with the plan, and the change. First your hit chance, now and with the plan, against a
   target you choose ("Ranged hit 5.0% now, 7.0% planned · 1.0% to go
   (target 8.0%)"). Read from the game like the character sheet does, so
   talents, race and buffs count; the tooltip splits gear from talents and
