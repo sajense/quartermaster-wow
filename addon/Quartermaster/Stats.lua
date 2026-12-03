@@ -20,8 +20,23 @@ local function itemStats(link)
     return ok and type(s) == "table" and s or {}
 end
 
--- A link for an item ID the game may not have loaded yet.
-function Stats:LinkFor(itemID)
+-- A link for a planned item. The character's own copy first (worn in that
+-- slot, worn elsewhere, in bags or bank): its link carries the random
+-- suffix ("of the Tiger") and its stats, which the plain item doesn't.
+function Stats:LinkFor(itemID, key, slotID)
+    local c = key and QM.db.chars[key]
+    if c then
+        local links = c.links or {}
+        local function idOf(link) return link and tonumber(link:match("item:(%d+)")) end
+        if slotID and idOf(links[slotID]) == itemID then return links[slotID] end
+        for _, link in pairs(links) do
+            if idOf(link) == itemID then return link end
+        end
+        for _, where in ipairs({ c.bags, c.bank }) do
+            local h = where and where[itemID]
+            if h and h.link then return h.link end
+        end
+    end
     local _, link = C_Item.GetItemInfo(itemID)
     return link or ("item:" .. itemID)
 end
@@ -33,7 +48,7 @@ function Stats:Layout(key)
     for _, s in ipairs(QM.Slots.list) do
         local now = c and c.links and c.links[s.id]
         local bis = QM.Wishlist:Get(key, s.id)[1]
-        out[s.id] = { now = now, plan = bis and self:LinkFor(bis) or now }
+        out[s.id] = { now = now, plan = bis and self:LinkFor(bis, key, s.id) or now }
     end
     -- A two-hander in the plan's main hand leaves the off hand empty.
     local mh = QM.Wishlist:Get(key, 16)[1]

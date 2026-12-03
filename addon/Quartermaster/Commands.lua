@@ -27,6 +27,7 @@ local function showHelp()
     print("  /qm search <name> - find items (shift-click a result into /qm add)")
     print("  /qm where <item> - where to get it; /qm note <item> <text> - your own note")
     print("  /qm sources - what's been learned about where gear comes from")
+    print("  /qm map <item> - its source on the map (dungeon entrance, vendor, quest giver)")
     print("  /qm compare <item> - stats vs what you wear")
     print("  /qm alts - BoE gear for your other characters, and gear waiting on them")
     print("  /qm export | import <text> - share a list")
@@ -127,8 +128,22 @@ commands.where = function(arg)
     for _, l in ipairs(lines) do print("  " .. l.text) end
 end
 
+commands.map = function(arg)
+    local itemID = QM.Search:ParseItem(arg)
+    if not itemID then QM:Print("usage: /qm map <item link or ID>") return end
+    local place = QM.Map:For(itemID)
+    if not place then
+        QM:Print("%s: no place on the map known yet (dungeon entrances and sources you've seen are)",
+            QM:ItemText(itemID))
+        return
+    end
+    local ok, why = QM.Map:Show(place)
+    if ok then QM:Print("map pin: %s", place[4]) else QM:Print("can't show it on the map: %s", why) end
+end
+
 commands.sources = function()
-    QM:Print(QM.Journal:WalkStatus())
+    QM:Print(QM.AtlasLoot:Status())
+    print("  " .. QM.Journal:WalkStatus())
     local n, items = 0, 0
     for _, list in pairs(QM.db.found) do n, items = n + #list, items + 1 end
     print(string.format("  seen in game: %d sources for %d items (vendors, quest rewards, loot)", n, items))
@@ -163,7 +178,7 @@ commands.alts = function()
     local waiting = QM.Alts:Waiting(QM.me)
     if #give == 0 and #waiting == 0 then QM:Print("nothing to pass between your characters") return end
     for _, g in ipairs(give) do
-        QM:Print("%s → %s (%s, %s) by %s", QM:ItemText(g.itemID), QM:ShortName(g.to),
+        QM:Print("%s for %s (%s, %s) by %s", QM:ItemText(g.itemID), QM:ShortName(g.to),
             QM.Slots:Name(g.slotID), g.rank == 1 and "planned" or "alternative", g.route)
     end
     for _, w in ipairs(waiting) do

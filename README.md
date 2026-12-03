@@ -23,8 +23,10 @@ works with a gamepad in Forever's gamepad mode too.
 - **Left:** a character page: the 17 slots around your character like the
   game's own (Ranged included), each showing the planned item, a check
   when you own it, "+2" for alternatives, and a red tint when that
-  character can't use it. The character in the middle wears the plan
-  (or what you wear now: Plan / Worn; drag to turn it). Drop an item
+  character can't use it. The slots and the character are the game's own
+  character page pieces (gear slot frames, quality borders, the character
+  scene with its race background and turn/zoom buttons). The character
+  wears the plan, or what you wear now (Plan / Worn). Drop an item
   from your bags on a slot to plan it.
 - **Slot tab:** search (type a name, or shift-click an item into the box;
   gear the character can't use is marked and listed last), the slot's
@@ -32,7 +34,7 @@ works with a gamepad in Forever's gamepad mode too.
   against what you wear, its item set, and a note for the slot (the
   enchant, a reminder).
 - **Stats tab:** first your hit chance, now and with the plan, against a
-  target you choose ("Ranged hit 5.0% → 7.0% planned · 1.0% to go
+  target you choose ("Ranged hit 5.0% now, 7.0% planned · 1.0% to go
   (target 8.0%)"). Read from the game like the character sheet does, so
   talents, race and buffs count; the tooltip splits gear from talents and
   shows Blizzard's hit cap note. Targets follow the attack type (spells
@@ -43,9 +45,8 @@ works with a gamepad in Forever's gamepad mode too.
   plan: "now" is what the game shows, talents, race and buffs included;
   the plan adds the gear change on top using the game's own conversions
   (Agility to crit and attack power, rating to %). Stats for your hit type
-  (melee, ranged or spell) are shown. Turn "Include talents, race and
-  buffs" off (Stats tab, or Options > AddOns > Quartermaster) for item
-  stats only.
+  (melee, ranged or spell) are shown. Untick "Character page" (Stats tab,
+  or Options > AddOns > Quartermaster) for what the gear alone adds up to.
   Click a stat to focus on it: focus stats stay on top. Item sets in the
   plan and worn now.
 - **Farm tab:** every planned item you don't have yet, grouped by where it comes
@@ -75,11 +76,23 @@ slots.
   world drops) comes from item names the add-on learns from the game in
   the background after you log in: the first time takes a few minutes and
   the window shows how far it is; then it's kept for the account.
-- **Where to get it:** boss drops read from the Adventure Guide's loot
+- **Where to get it:** from **AtlasLoot Classic Forever** when it's
+  installed (the most used loot addon for WoW Forever): dungeon and raid
+  drops, crafting, reputation and PvP rewards, known from the start. On
+  top of that, what WoW Forever itself shows: boss drops read from the Adventure Guide's loot
   tables (once, in the background), and what you see as you play: a
   vendor's gear, a quest's rewards, what you loot from a creature. Shared
   by all your characters; plus your own notes. `/qm sources` shows what's
   been learned. Gathered into a farm list.
+- **On the map:** "Show on map" in the slot view (and `/qm map <item>`, or a
+  Farm group) sets the game's own map pin on the source and shows the way:
+  the dungeon's entrance for drops (from the game's map), or where you saw
+  the vendor, quest giver or creature.
+- **Right-click a slot on the game's character page** to open Quartermaster
+  on that slot; the slot's tooltip shows what's planned there.
+- **Toast when you get a planned item** (looted, bought, from the mail),
+  for you or for an alt ("For Tank: Back. Send it on."). Click it to open
+  that slot.
 - **Can I use it?** For the character you're logged in as, the game says
   (weapon skills not learned yet included); for others, the class's armor
   and weapon types. Too low a level isn't "can't use": it shows the level.
@@ -130,6 +143,7 @@ slots.
 | `/qm search <name>` | find items, with where they drop |
 | `/qm where <item>` | where to get it |
 | `/qm sources` | what has been learned about where gear comes from |
+| `/qm map <item>` | its source on the map (dungeon entrance, vendor, quest giver) |
 | `/qm note <item> <text>` | your own source note |
 | `/qm compare <item>` | stat changes vs what you wear |
 | `/qm alts` | BoE gear to pass on, and gear waiting on your alts |

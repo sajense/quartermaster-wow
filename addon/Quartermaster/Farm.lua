@@ -15,17 +15,14 @@ local ON_ALTS = "On your other characters"
 
 -- Where an item comes from, as a group title and a detail line.
 function Farm:Place(itemID)
-    local drops = QM.db.drops and QM.db.drops[itemID]
-    if drops and drops[1] then
-        return drops[1].instance or UNKNOWN, drops[1].boss
-    end
-    local bundled = _G.QuartermasterSources and _G.QuartermasterSources[itemID]
-    local e = bundled and bundled[1]
+    local e = QM.Sources:Entries(itemID)[1]
     if e then
-        if e[1] == "drop" then return e[3] or UNKNOWN, e[2] end
+        if e[1] == "drop" then return e[3] or e[2] or UNKNOWN, e[3] and e[2] or nil end
         if e[1] == "quest" then return e[4] or "Quests", "Quest: " .. (e[2] or "?") end
         if e[1] == "vendor" then return e[4] or "Vendors", "Vendor: " .. (e[2] or "?") end
         if e[1] == "crafted" then return e[2] or "Crafting", "Crafted" end
+        if e[1] == "reputation" then return e[2] or "Reputation", e[3] end
+        return e[2] or UNKNOWN, e[3]
     end
     local note = QM.db.notes[itemID]
     if note and note ~= "" then return "Your notes", note end
