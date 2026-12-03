@@ -976,6 +976,67 @@ tests["faction: Alliance characters don't get Horde-only items"] = function()
     assert(QM.Wishlist:Add(QM.me, 113) == 3)
 end
 
+-- Bug sweep 2 ----------------------------------------------------------------
+
+tests["note typed, then another slot clicked: saved to its own slot"] = function()
+    local QM = boot()
+    slash("")
+    wow.click(slotButton(10))
+    local note = wow.named.QuartermasterNote
+    note:SetFocus()
+    note:SetText("Greater Agility")
+    wow.click(slotButton(1))                      -- the box still had focus in game
+    assert(QM.Plans:Note(QM.me, 10) == "Greater Agility", "saved to Hands")
+    assert(QM.Plans:Note(QM.me, 1) == nil, "not to Head")
+    assert(not note:HasFocus() and note.text == "")
+end
+
+tests["note: Escape throws the edit away"] = function()
+    local QM = boot()
+    QM.Plans:SetNote(QM.me, 10, "Old")
+    slash("")
+    wow.click(slotButton(10))
+    local note = wow.named.QuartermasterNote
+    note:SetFocus()
+    note:SetText("New")
+    wow.runScript(note, "OnEscapePressed")
+    assert(QM.Plans:Note(QM.me, 10) == "Old" and note.text == "Old")
+end
+
+tests["rename: clicking away cancels, Enter saves"] = function()
+    local QM = boot()
+    slash("")
+    QM.Window:StartRename()
+    local box = wow.named.QuartermasterPlanName
+    box:SetText("Nope")
+    wow.click(slotButton(1))
+    assert(not box.shown and QM.Plans:Active(QM.me).name == "Main")
+end
+
+tests["tooltips follow plan changes (who-wants cache)"] = function()
+    local QM = boot()
+    assert(#wow.tooltip(_G, 101) == 0)
+    QM.Wishlist:Add(QM.me, 101)
+    assert(#wow.tooltip(_G, 101) == 1)
+    QM.Plans:New(QM.me, "Second")
+    QM.Wishlist:Add(QM.me, 102)
+    QM.Wishlist:Add(QM.me, 101, nil, true)
+    has(table.concat(wow.tooltip(_G, 101), "\n"), "Head, BiS", "best rank wins")
+    QM.Plans:Delete(QM.me, 1)
+    has(table.concat(wow.tooltip(_G, 101), "\n"), "alternative 1")
+    QM.Wishlist:Remove(QM.me, 101)
+    assert(#wow.tooltip(_G, 101) == 0)
+    QM.Share:Import(QM.me, "QM1;1:101")
+    assert(#wow.tooltip(_G, 101) == 1)
+end
+
+tests["a character saved before its surname was known is moved, not duplicated"] = function()
+    local QM = boot({ chars = { ["Huntress-Normal"] = { plans = { { name = "Old", slots = { [1] = { 101 } } } } } } })
+    assert(QM.me == "Huntress-Stormwind")
+    assert(QM.db.chars["Huntress-Normal"] == nil)
+    assert(QM.Plans:Active(QM.me).name == "Old" and QM.Wishlist:Get(QM.me, 1)[1] == 101)
+end
+
 -- Forever specifics -----------------------------------------------------------
 
 tests["relics and wands go in the ranged slot; slot names parse"] = function()

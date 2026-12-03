@@ -288,13 +288,11 @@ function W:BuildHeader(f)
     rename:SetScript("OnEnterPressed", function(box)
         QM.Plans:Rename(W.key, QM.Plans:ActiveIndex(W.key), box:GetText())
         box:ClearFocus()
-        box:Hide()
         W:Refresh()
     end)
-    rename:SetScript("OnEscapePressed", function(box)
-        box:ClearFocus()
-        box:Hide()
-    end)
+    rename:SetScript("OnEscapePressed", function(box) box:ClearFocus() end)
+    -- Clicking away cancels the rename (Enter saves it).
+    rename:SetScript("OnEditFocusLost", function(box) box:Hide() end)
     f.rename = rename
 
     f.progress = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -423,12 +421,19 @@ function W:BuildSlotTab(f)
     note:SetPoint("BOTTOMLEFT", RIGHT_X + 10, 18)
     note:SetAutoFocus(false)
     note:SetMaxLetters(80)
-    local function save(b)
-        QM.Plans:SetNote(W.key, W.slotID, b:GetText())
-    end
-    note:SetScript("OnEnterPressed", function(b) save(b) b:ClearFocus() end)
-    note:SetScript("OnEditFocusLost", save)
-    note:SetScript("OnEscapePressed", function(b) b:ClearFocus() end)
+    -- The note belongs to the slot (and character) it was opened for: the
+    -- box keeps keyboard focus when another slot is clicked.
+    note:SetScript("OnEditFocusGained", function(b) b.key, b.slotID = W.key, W.slotID end)
+    note:SetScript("OnEditFocusLost", function(b)
+        if b.key and b.slotID then QM.Plans:SetNote(b.key, b.slotID, b:GetText()) end
+        b.key, b.slotID = nil, nil
+    end)
+    note:SetScript("OnEnterPressed", function(b) b:ClearFocus() end)
+    note:SetScript("OnEscapePressed", function(b)
+        b.key, b.slotID = nil, nil      -- don't save
+        b:ClearFocus()
+        W:Refresh()
+    end)
     f.note = note
 end
 
@@ -566,6 +571,7 @@ function W:CharLabel(key)
 end
 
 function W:ShowChar(key)
+    self:FinishEditing()
     self.key = key
     self.offset = 0
     if self.frame then self.frame.rename:Hide() end
@@ -573,13 +579,23 @@ function W:ShowChar(key)
 end
 
 function W:SelectTab(id)
+    self:FinishEditing()
     self.tab = id
     self.offset = 0
     QM.Choice:Close()
     self:Refresh()
 end
 
+-- Typing in a box and then clicking elsewhere keeps the box focused in
+-- WoW; finish the note (saving it to its own slot) before moving on.
+function W:FinishEditing()
+    local f = self.frame
+    if f and f.note:HasFocus() then f.note:ClearFocus() end
+    if f and f.rename:HasFocus() then f.rename:ClearFocus() end
+end
+
 function W:Select(slotID)
+    self:FinishEditing()
     self.slotID = slotID
     self.offset = 0
     self.tab = 1

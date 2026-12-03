@@ -156,36 +156,62 @@ function Wishlist:Progress(key)
     return total, done, pct
 end
 
--- Every character that has an item in any of their plans:
--- { { key, slotID, rank, plan, active }, ... } with rank 1 = the BiS. One
--- entry per character and slot (the best rank; `plan` names that plan,
--- `active` says whether it is the character's active plan).
-function Wishlist:WhoWants(itemID)
-    local out, seen = {}, {}
+-- Who wants what, across every plan of every character, built once and
+-- kept until a plan changes (WISHLIST_CHANGED) or a character logs in.
+-- Tooltips ask on every hover and the BoE scan asks for every bag item,
+-- so this is the hot path.
+local wanted
+
+function Wishlist:Invalidate()
+    wanted = nil
+end
+
+local function buildWanted()
+    local map, seen = {}, {}
     for key in pairs(QM.db.chars) do
         local activeIndex = QM.Plans:ActiveIndex(key)
         for i, plan in ipairs(QM.Plans:List(key)) do
             for slotID, list in pairs(plan.slots) do
-                local at = indexOf(list, itemID)
-                if at then
-                    local id = key .. "#" .. slotID
+                for at, itemID in ipairs(list) do
+                    local id = key .. "#" .. slotID .. "#" .. itemID
                     local w = seen[id]
-                    local better = not w or at < w.rank or (at == w.rank and i == activeIndex)
-                    if better then
-                        if not w then
-                            w = { key = key, slotID = slotID }
-                            seen[id] = w
-                            out[#out + 1] = w
-                        end
+                    if not w then
+                        w = { key = key, slotID = slotID, rank = at, plan = plan.name, active = i == activeIndex }
+                        seen[id] = w
+                        map[itemID] = map[itemID] or {}
+                        table.insert(map[itemID], w)
+                    elseif at < w.rank or (at == w.rank and i == activeIndex) then
                         w.rank, w.plan, w.active = at, plan.name, i == activeIndex
                     end
                 end
             end
         end
     end
-    table.sort(out, function(a, b)
-        if a.key ~= b.key then return a.key < b.key end
-        return a.slotID < b.slotID
-    end)
-    return out
+    for _, list in pairs(map) do
+        table.sort(list, function(a, b)
+            if a.key ~= b.key then return a.key < b.key end
+            return a.slotID < b.slotID
+        end)
+    end
+    return map
+end
+
+local NONE = {}
+
+-- Every character that has an item in any of their plans:
+-- { { key, slotID, rank, plan, active }, ... } with rank 1 = the BiS. One
+-- entry per character and slot (the best rank; `plan` names that plan,
+-- `active` says whether it is the character's active plan). Shared: don't
+-- change the returned list.
+function Wishlist:WhoWants(itemID)
+    wanted = wanted or buildWanted()
+    return wanted[itemID] or NONE
+end
+
+function Wishlist:OnLoad()
+    QM:Listen("WISHLIST_CHANGED", function() wanted = nil end)
+end
+
+function Wishlist:OnLogin()
+    wanted = nil
 end

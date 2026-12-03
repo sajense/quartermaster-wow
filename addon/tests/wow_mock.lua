@@ -106,8 +106,19 @@ function Methods:SetChecked(v) self.checked = v and true or false end
 function Methods:GetChecked() return self.checked or false end
 function Methods:SetValue(v) self.value = v end
 function Methods:GetValue() return self.value end
-function Methods:SetFocus() M.focus = self end
-function Methods:ClearFocus() if M.focus == self then M.focus = nil end end
+-- Focus moves like the game's: the old box loses it, the new one gains it.
+function Methods:SetFocus()
+    if M.focus == self then return end
+    local old = M.focus
+    M.focus = self
+    if old then runScript(old, "OnEditFocusLost") end
+    runScript(self, "OnEditFocusGained")
+end
+function Methods:ClearFocus()
+    if M.focus ~= self then return end
+    M.focus = nil
+    runScript(self, "OnEditFocusLost")
+end
 function Methods:HasFocus() return M.focus == self end
 function Methods:SetTextColor(r, g, b) self.color = { r, g, b } end
 function Methods:SetPoint(...) self.points = self.points or {} table.insert(self.points, { ... }) end

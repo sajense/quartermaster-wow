@@ -21,6 +21,18 @@ end
 
 local function index() return _G.QuartermasterItems or {} end
 
+-- Lower-case names, made once: search runs on every keystroke and the
+-- index holds ~20,000 items.
+local lowered, loweredFrom
+local function lowerNames()
+    local items = index()
+    if loweredFrom ~= items then
+        lowered, loweredFrom = {}, items
+        for id, e in pairs(items) do lowered[id] = e[1]:lower() end
+    end
+    return lowered
+end
+
 local FACTIONS = { [1] = "Horde", [2] = "Alliance" }
 
 -- Bundled entry as a result: { itemID, name, equipLoc, quality, itemLevel,
@@ -73,8 +85,7 @@ function Search:Local(text, opts)
     if #words == 0 then return {} end
     local whole = table.concat(words, " ")
     local out = {}
-    for id, e in pairs(index()) do
-        local name = e[1]:lower()
+    for id, name in pairs(lowerNames()) do
         local hit = true
         for _, w in ipairs(words) do
             if not name:find(w, 1, true) then hit = false break end

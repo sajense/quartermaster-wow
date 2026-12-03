@@ -153,6 +153,14 @@ end)
 
 QM:On("PLAYER_LOGIN", function()
     QM.me = QM:PlayerKey()
+    -- If the surname wasn't known on an earlier login, that session saved
+    -- the character as "First-Realm"; move it to "First-Surname".
+    local first, surname, realm = QM:PlayerNames()
+    local old = surname and realm and (first .. "-" .. realm)
+    if old and old ~= QM.me and QM.db.chars[old] and not QM.db.chars[QM.me]
+        and QM.db.chars[old].surname == nil then
+        QM.db.chars[QM.me], QM.db.chars[old] = QM.db.chars[old], nil
+    end
     local c = QM:Char(QM.me)
     c.name, c.surname, c.realm = QM:PlayerNames()
     local _, classFile = UnitClass("player")

@@ -22,6 +22,9 @@ jobs:
       - name: Headless tests
         if: always()
         run: lua addon/tests/run.lua
+      - name: Performance (12 characters, 20k items)
+        if: always()
+        run: lua addon/tests/perf.lua
 
   api-check:
     name: API exists in ${{ matrix.flavor }}

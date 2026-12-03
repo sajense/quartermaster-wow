@@ -121,6 +121,7 @@ Slots can be named: `head`, `back`, `ring2`, `trinket1`, `mh`, `oh`, `ranged`, `
 
 ```
 lua addon/tests/run.lua                 # headless tests (Lua 5.1 or 5.3)
+lua addon/tests/perf.lua                # timings on a big account (12 characters, 20k items)
 luacheck addon                          # lint
 python3 -m pytest tools/tests           # data tools
 python3 tools/check_api.py <wow-ui-source>/Interface/AddOns/Blizzard_APIDocumentationGenerated \
