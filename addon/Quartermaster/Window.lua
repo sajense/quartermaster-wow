@@ -406,6 +406,7 @@ function W:BuildSlotTab(f)
     only:SetChecked(QM.db.settings.searchSlotOnly)
     only:SetScript("OnClick", function(b)
         QM.db.settings.searchSlotOnly = b:GetChecked() and true or false
+        QM.Options.Refresh()
         W:QueueSearch()
     end)
     only.label = only:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -522,7 +523,11 @@ function W:HitTooltip(owner)
     GameTooltip:SetText(s.label .. " chance")
     GameTooltip:AddDoubleLine("Now", P(s.now), 1, 0.82, 0, 1, 1, 1)
     GameTooltip:AddDoubleLine("  from Hit Rating on gear (" .. s.rating .. ")", P(s.fromRating), 1, 1, 1, 1, 1, 1)
-    GameTooltip:AddDoubleLine("  from talents, race, buffs and other", P(s.other), 1, 1, 1, 1, 1, 1)
+    if s.gearOnly then
+        GameTooltip:AddLine("  talents, race and buffs left out (setting)", 0.7, 0.7, 0.7)
+    else
+        GameTooltip:AddDoubleLine("  from talents, race, buffs and other", P(s.other), 1, 1, 1, 1, 1, 1)
+    end
     GameTooltip:AddDoubleLine("With this plan", P(s.plan), 1, 0.82, 0, 1, 1, 1)
     GameTooltip:AddDoubleLine("  from Hit Rating on gear (" .. s.planRating .. ")", P(s.planFromRating),
         1, 1, 1, 1, 1, 1)
@@ -548,6 +553,21 @@ end
 
 function W:BuildStatsTab(f)
     self:BuildHitLine(f)
+    -- The "Include talents, race and buffs" setting, right where it acts.
+    local talents = CreateFrame("CheckButton", "QuartermasterTalents", f, "UICheckButtonTemplate")
+    talents:SetSize(22, 22)
+    talents:SetPoint("TOPRIGHT", -112, -28)
+    talents.label = talents:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    talents.label:SetPoint("LEFT", talents, "RIGHT", 0, 1)
+    talents.label:SetText("Talents & buffs")
+    talents:SetScript("OnClick", function(b) QM.Options:Set("includeTalents", b:GetChecked() and true or false) end)
+    talents:SetScript("OnEnter", function(b)
+        textTooltip(b, "Include talents, race and buffs",
+            "On: your character sheet, with the plan's gear change on top. Off: item stats only. "
+            .. "Also under Options > AddOns > Quartermaster.")
+    end)
+    talents:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    f.talents = talents
     local head = CreateFrame("Frame", nil, f)
     head:SetSize(RIGHT_W, STAT_H)
     head:SetPoint("TOPLEFT", RIGHT_X, STATS_Y)
@@ -927,7 +947,9 @@ function W:DrawStats()
     local line, measured = QM.Hit:Line(self.key)
     f.hit.text:SetText(line)
     if not measured then f.hit.text:SetTextColor(0.6, 0.6, 0.6) else f.hit.text:SetTextColor(1, 1, 1) end
-    self.statList = QM.Stats:Rows(self.key)
+    local mode
+    self.statList, mode = QM.Stats:Rows(self.key)
+    f.talents:SetChecked(QM.Stats:IncludeTalents())
     for i, r in ipairs(f.statRows) do
         local s = self.statList[i + self.offset]
         r.stat = s
@@ -951,7 +973,7 @@ function W:DrawStats()
     end
     local lines = {}
     if #self.statList == 0 then
-        lines[#lines + 1] = "No item stats yet: choose some BiS items, or log in on this character once."
+        lines[#lines + 1] = "No stats yet: choose some BiS items, or log in on this character once."
     end
     local sets = QM.Stats:Sets(self.key)
     if #sets > 0 then
@@ -960,8 +982,18 @@ function W:DrawStats()
             lines[#lines + 1] = string.format("%s: %d in plan, %d now", s.name, s.plan, s.now)
         end
     end
-    lines[#lines + 1] = "|cff999999Item stats only: set bonuses, enchants, procs and bonuses against "
-        .. "certain enemies or in certain zones are not counted.|r"
+    if mode == "sheet" then
+        lines[#lines + 1] = "|cff999999Now: your character sheet, talents, race and buffs included (as last "
+            .. "measured out of combat). Plan: the gear change added on top with the game's own conversions; "
+            .. "talents that raise a stat by a % aren't applied to the change.|r"
+    elseif mode == "unmeasured" then
+        lines[#lines + 1] = "|cff999999Item stats only until " .. QM:ShortName(self.key)
+            .. " logs in once (out of combat) to read the character sheet.|r"
+    else
+        lines[#lines + 1] = "|cff999999Item stats only (talents, race and buffs are switched off).|r"
+    end
+    lines[#lines + 1] = "|cff999999Not counted: set bonuses, enchants, procs and bonuses against certain "
+        .. "enemies or in certain zones.|r"
     local shown = math.max(0, math.min(STAT_ROWS, #self.statList - self.offset))
     f.info:ClearAllPoints()
     f.info:SetPoint("TOPLEFT", RIGHT_X + 4, STATS_Y - (shown + 1) * STAT_H - 8)
@@ -986,6 +1018,8 @@ function W:Refresh()
     f.note:SetShown(slotTab and not searching)
     f.statHead:SetShown(statsTab)
     f.hit:SetShown(statsTab)
+    f.talents:SetShown(statsTab)
+    f.slotOnly:SetChecked(QM.db.settings.searchSlotOnly)
     for _, r in ipairs(f.statRows) do r:SetShown(false) end
     f.heading:ClearAllPoints()
     f.heading:SetPoint("TOPLEFT", RIGHT_X + 4, slotTab and -60 or -34)

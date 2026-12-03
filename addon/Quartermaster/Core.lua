@@ -11,6 +11,7 @@ local DEFAULTS = {
     settings = {
         tooltip = true,    -- "Wanted by ..." lines on item tooltips
         tooltipSelf = true, -- include your own character in those lines
+        includeTalents = true, -- Stats tab: character sheet values (talents, race, buffs) or item stats only
     },
     chars = {},            -- ["Name-Realm"] = character record, see newChar
     accountBank = {},      -- [itemID] = count, shared by all characters

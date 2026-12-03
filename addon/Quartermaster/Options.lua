@@ -1,0 +1,60 @@
+-- Quartermaster: settings page (Options -> AddOns -> Quartermaster).
+-- Blizzard's own settings controls, so it also works with gamepad
+-- navigation (as Stormglass's).
+
+local _, QM = ...
+local O = QM:RegisterModule("Options", {})
+
+local VAR_PREFIX = "QUARTERMASTER_"
+local function var(name) return VAR_PREFIX .. name end
+local KEYS = {}
+
+function O.Refresh()
+    if not Settings or not Settings.NotifyUpdate then return end
+    for _, k in ipairs(KEYS) do Settings.NotifyUpdate(var(k)) end
+end
+
+-- Change a setting from anywhere (window checkbox, slash command) and keep
+-- the settings page in step.
+function O:Set(name, value)
+    QM.db.settings[name] = value
+    QM:Fire("STATS_CHANGED")
+    QM:Fire("WISHLIST_CHANGED")
+    self.Refresh()
+end
+
+function O:Build()
+    if self.category or not Settings or not Settings.RegisterVerticalLayoutCategory then return end
+    local category = Settings.RegisterVerticalLayoutCategory("Quartermaster")
+    self.category = category
+    local s = QM.db.settings
+
+    local function checkbox(key, field, label, tooltip)
+        KEYS[#KEYS + 1] = key
+        local setting = Settings.RegisterProxySetting(category, var(key), Settings.VarType.Boolean, label,
+            true, function() return s[field] ~= false end, function(v) O:Set(field, v and true or false) end)
+        Settings.CreateCheckbox(category, setting, tooltip)
+    end
+
+    checkbox("TALENTS", "includeTalents", "Include talents, race and buffs in stats",
+        "On: the Stats tab shows your character sheet (talents, race and buffs included), "
+        .. "and plans add the gear change on top. Off: item stats only, and hit from gear only.")
+    checkbox("TOOLTIP", "tooltip", "Wanted-by lines on item tooltips",
+        "\"Wanted by Tank: Back, BiS\" on items any of your characters has in a plan.")
+    checkbox("TOOLTIP_SELF", "tooltipSelf", "Include your own character in those lines")
+    checkbox("SLOT_ONLY", "searchSlotOnly", "Search only the selected slot",
+        "Same as the \"This slot\" box by the search field.")
+
+    Settings.RegisterAddOnCategory(category)
+end
+
+function O:Open()
+    -- Opening the settings panel from add-on code is restricted in combat.
+    if not self.category or InCombatLockdown() then return false end
+    Settings.OpenToCategory(self.category:GetID())
+    return true
+end
+
+function O:OnLogin()
+    self:Build()
+end

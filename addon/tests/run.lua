@@ -1132,6 +1132,106 @@ tests["window: hit line, menu and tooltip in the Stats tab"] = function()
     has(printed(), "Ranged hit 5.0% now")
 end
 
+-- Character sheet stats (talents included) ---------------------------------------
+
+-- The hunter from hunterWithHit, now with a character sheet: 100 Agility
+-- (talents included), 500 ranged attack power, 5% ranged crit, 1000 armor.
+local function hunterWithSheet()
+    return (function()
+        local QM = boot(nil, function()
+            wow.equipped[1] = 140
+            wow.combat.rating[7] = 20
+            wow.combat.other.ranged = 3
+            wow.sheet = { primary = { 30, 100, 80, 40, 50 }, ap = 200, rap = 500,
+                crit = { melee = 4, ranged = 5, spell = 2 }, spell = 0, heal = 0, armor = 1000 }
+        end)
+        QM.Wishlist:Add(QM.me, 141)      -- +2 Agility, +20 Hit Rating, +5 crit rating
+        return QM
+    end)()
+end
+
+local function rowByKey(rows, key)
+    for _, r in ipairs(rows) do if r.key == key then return r end end
+end
+
+tests["sheet: now from the character sheet, plan adds the gear change via the game's conversions"] = function()
+    local QM = hunterWithSheet()
+    local rows, mode = QM.Stats:Rows(QM.me)
+    assert(mode == "sheet")
+    local agi = rowByKey(rows, "sheet:agi")
+    assert(agi.now == 100 and agi.plan == 102, "talents are in now; +2 from the helm")
+    local rap = rowByKey(rows, "sheet:rap")
+    assert(rap.now == 500 and rap.plan == 504, "2 ranged AP per Agility (the game's rate)")
+    local crit = rowByKey(rows, "sheet:critRanged")
+    assert(crit.now == 5 and math.abs(crit.plan - 5.6) < 1e-9, tostring(crit.plan))
+    assert(rowByKey(rows, "sheet:armor").plan == 1004, "2 armor per Agility")
+    assert(rowByKey(rows, "sheet:ap") == nil and rowByKey(rows, "sheet:spellDamage") == nil, "ranged rows for a hunter")
+    assert(rows[1].key == "sheet:str", "character sheet order")
+    for _, r in ipairs(rows) do assert(not r.key:find("HIT"), "hit has its own line") end
+end
+
+tests["sheet: hit type picks the rows; focus moves a row up"] = function()
+    local QM = hunterWithSheet()
+    QM.Hit:SetType(QM.me, "spell")
+    local rows = QM.Stats:Rows(QM.me)
+    assert(rowByKey(rows, "sheet:critSpell") and not rowByKey(rows, "sheet:rap"))
+    QM.Hit:SetType(QM.me, "ranged")
+    QM.Plans:ToggleFocus(QM.me, "sheet:critRanged")
+    rows = QM.Stats:Rows(QM.me)
+    assert(rows[1].key == "sheet:critRanged" and rows[1].focus)
+end
+
+tests["sheet: setting off shows item stats only, and hit from gear only"] = function()
+    local QM = hunterWithSheet()
+    QM.Options:Set("includeTalents", false)
+    local rows, mode = QM.Stats:Rows(QM.me)
+    assert(mode == "items" and rowByKey(rows, "ITEM_MOD_AGILITY_SHORT").now == 10)
+    local s = QM.Hit:Summary(QM.me)
+    assert(s.gearOnly and s.now == 2 and s.plan == 4, "no talents: 2% now, 4% with the plan")
+    has(QM.Hit:Line(QM.me), "Ranged hit from gear 2.0% now")
+    QM.Options:Set("includeTalents", true)
+    assert(select(2, QM.Stats:Rows(QM.me)) == "sheet" and QM.Hit:Summary(QM.me).now == 5)
+end
+
+tests["sheet: not read in combat or while stats are secret; alts unmeasured fall back"] = function()
+    local QM = hunterWithSheet()
+    wow.sheet.primary[2] = 150
+    wow.inCombat = true
+    wow.fire("UNIT_STATS", "player")
+    assert(rowByKey(QM.Stats:Rows(QM.me), "sheet:agi").now == 100)
+    wow.inCombat = false
+    wow.fire("UNIT_STATS", "target")
+    assert(rowByKey(QM.Stats:Rows(QM.me), "sheet:agi").now == 100, "other units ignored")
+    wow.fire("UNIT_STATS", "player")
+    assert(rowByKey(QM.Stats:Rows(QM.me), "sheet:agi").now == 150)
+    QM.db.chars["Alt-X"] = { class = "MAGE" }
+    assert(select(2, QM.Stats:Rows("Alt-X")) == "unmeasured")
+end
+
+tests["options page, window checkbox and /qm talents share one setting"] = function()
+    local QM = hunterWithSheet()
+    local setting = wow.settings.QUARTERMASTER_TALENTS
+    assert(setting and setting.get() == true)
+    setting.set(false)
+    assert(QM.db.settings.includeTalents == false)
+    slash("")
+    wow.click(wow.named.QuartermasterFrameTab2)
+    local box = wow.named.QuartermasterTalents
+    assert(box.shown and box.checked == false)
+    has(win().info.text, "talents, race and buffs are switched off")
+    wow.click(box)
+    assert(QM.db.settings.includeTalents == true and setting.get() == true)
+    has(win().info.text, "your character sheet, talents, race and buffs included")
+    assert(wow.named.QuartermasterStat1.label.text == "Strength")
+    slash("talents off")
+    assert(not QM.Stats:IncludeTalents() and box.checked == false)
+    slash("options")
+    assert(wow.openedSettings == 7)
+    wow.openedSettings = nil
+    _G.Quartermaster_OnCompartmentClick(nil, "RightButton")
+    assert(wow.openedSettings == 7)
+end
+
 -- Forever specifics -----------------------------------------------------------
 
 tests["relics and wands go in the ranged slot; slot names parse"] = function()

@@ -109,9 +109,28 @@ per class *and* spec: one class can want different items per spec.
   effects with talents & other; both are in-game checks.
 - Hit caps (5% same level, 8% raid bosses) come from guides, not Blizzard.
 
+## The rest of the character sheet (checked the same way)
+
+Forever's sheet (`Camelot/PaperDollFrame*.lua`): primary stats from
+`UnitStat(unit, i)` (effectiveStat), attack power from `UnitAttackPower` /
+`UnitRangedAttackPower` (base + buffs), crit from `GetCritChance` /
+`GetRangedCritChance` / `GetSpellCritChance`, spell damage as the highest
+`GetSpellBonusDamage(school)` for schools 2 to `MAX_SPELL_SCHOOLS` (7),
+`GetSpellBonusHealing`, armor from `UnitArmor`. Its tooltips convert stats
+with `GetAttackPowerForStat`, `GetRangedAttackPowerForStat`,
+`GetCritChanceFromStat` and `GetSpellCritChanceFromStat` (fractions; the
+sheet multiplies crit by 100), and 2 armor per Agility (a local constant).
+`CR_CRIT_MELEE/RANGED/SPELL` = 9/10/11. All `SecretWhenUnitStatsRestricted`.
+Quartermaster measures these on login, `COMBAT_RATING_UPDATE`,
+`CHARACTER_POINTS_CHANGED`, `UNIT_STATS` (player), gear changes and leaving
+combat, and saves per-point rates for alts. Talents that raise a stat by
+a % are in "now" but not applied to the gear change.
+
 ## What this means for Quartermaster
 
 Done:
+- Character sheet stats now and with the plan, talents included, with a
+  setting to switch to item stats only.
 - Hit chance, now and with the plan, against a target per plan, measured
   the way the character sheet does (talents included).
 - Faction-only items: the bundled index carries the item data's faction

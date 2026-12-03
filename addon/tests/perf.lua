@@ -59,6 +59,8 @@ local function boot(db, player)
         for slot = 1, 16 do wow.bags[bag][slot] = { itemID = (bag * 16 + slot) * 53 % INDEX_SIZE + 1 } end
     end
     for slot = 1, 18 do if slot ~= 4 then wow.equipped[slot] = slot * 101 % INDEX_SIZE + 1 end end
+    wow.sheet = { primary = { 80, 200, 150, 60, 70 }, ap = 400, rap = 600,
+        crit = { melee = 6, ranged = 7, spell = 3 }, spell = 0, heal = 0, armor = 2400 }
     _G.QuartermasterDB = db
     _G.Quartermaster = nil
     local ns = {}
@@ -110,7 +112,9 @@ bench("bag scan (5 bags)", 200, 2, function() QM.Inventory:ScanBags() end)
 bench("equipment scan", 500, 1, function() QM.Inventory:ScanEquipped() end)
 bench("wishlist rows (17 slots)", 500, 1, function() QM.Wishlist:Rows(QM.me) end)
 bench("progress", 500, 1, function() QM.Wishlist:Progress(QM.me) end)
-bench("stats rows (now vs plan)", 300, 2, function() QM.Stats:Rows(QM.me) end)
+bench("stats rows (character sheet + plan)", 300, 2, function() QM.Stats:Rows(QM.me) end)
+bench("stats rows (item stats only)", 300, 2, function() QM.Stats:ItemRows(QM.me) end)
+bench("hit summary", 300, 2, function() QM.Hit:Summary(QM.me) end)
 bench("item sets", 300, 2, function() QM.Stats:Sets(QM.me) end)
 bench("farm groups", 300, 2, function() QM.Farm:Groups(QM.me) end)
 bench("BoE give-away scan", 200, 5, function() QM.Alts:GiveAway(QM.me) end)

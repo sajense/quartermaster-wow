@@ -164,12 +164,14 @@ function Hit:Summary(key)
     end
     local planRating = math.max(0, s.rating - nowItems + planItems)
     local planFromRating = ratingToPercent(s, t.cr(), planRating)
+    -- "Include talents, race and buffs" off: hit from gear only.
+    local other = QM.Stats:IncludeTalents() and s.other or 0
     local out = {
-        type = hitType, label = t.label,
-        now = s.fromRating + s.other, fromRating = s.fromRating, other = s.other, rating = s.rating,
+        type = hitType, label = other == 0 and not QM.Stats:IncludeTalents() and (t.label .. " from gear") or t.label,
+        now = s.fromRating + other, fromRating = s.fromRating, other = other, rating = s.rating,
         planRating = planRating, planFromRating = planFromRating,
-        plan = planFromRating and (planFromRating + s.other) or nil,
-        target = self:TargetFor(key), level = snap.level, at = snap.at,
+        plan = planFromRating and (planFromRating + other) or nil,
+        target = self:TargetFor(key), level = snap.level, at = snap.at, gearOnly = not QM.Stats:IncludeTalents(),
     }
     if out.target and out.plan then
         local gap = out.target - out.plan

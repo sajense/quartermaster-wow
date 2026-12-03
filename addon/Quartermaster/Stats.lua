@@ -68,9 +68,9 @@ Stats.Label = label
 
 local function round(v) return math.floor(v * 10 + 0.5) / 10 end
 
--- { { key, label, now, plan, delta, focus }, ... }: focus stats first,
--- then biggest change, then by name.
-function Stats:Rows(key)
+-- Item stats only: { { key, label, now, plan, delta, focus }, ... }, focus
+-- stats first, then biggest change, then by name.
+function Stats:ItemRows(key)
     local now, plan = self:Totals(key)
     local focus = QM.Plans:Focus(key)
     local keys = {}
@@ -90,6 +90,35 @@ function Stats:Rows(key)
         return a.label < b.label
     end)
     return rows
+end
+
+-- Should the Stats tab show the character sheet (talents, race and buffs
+-- included)? The "Include talents, race and buffs" setting, on by default.
+function Stats:IncludeTalents()
+    return QM.db.settings.includeTalents ~= false
+end
+
+-- The Stats tab's rows and where they come from:
+--   "sheet"      character sheet values, talents included (Sheet.lua)
+--   "items"      item stats only (setting off)
+--   "unmeasured" setting on, but this character's sheet was never read
+function Stats:Rows(key)
+    if not self:IncludeTalents() then return self:ItemRows(key), "items" end
+    local rows = QM.Sheet:Rows(key)
+    if not rows then return self:ItemRows(key), "unmeasured" end
+    local focus = QM.Plans:Focus(key)
+    for i, r in ipairs(rows) do
+        r.now, r.plan = round(r.now), round(r.plan)
+        r.delta = round(r.plan - r.now)
+        r.focus = focus[r.key] and true or false
+        r.order = i
+    end
+    -- Focus stats first; otherwise the character sheet's order.
+    table.sort(rows, function(a, b)
+        if a.focus ~= b.focus then return a.focus end
+        return a.order < b.order
+    end)
+    return rows, "sheet"
 end
 
 -- Item sets in the plan and on the character:

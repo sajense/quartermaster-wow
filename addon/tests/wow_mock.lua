@@ -37,6 +37,10 @@ function M.reset()
     M.combat = { rating = { [6] = 0, [7] = 0, [8] = 0 }, ratio = 0.1,
         other = { melee = 0, ranged = 0, spell = 0 }, secret = false }
     M.inCombat = false
+    -- The character sheet (talents included); nil = the game gives nothing.
+    M.sheet = nil
+    M.settings = {}
+    M.openedSettings = nil
 end
 
 function M.link(id)
@@ -217,6 +221,36 @@ function M.install(G)
     G.GetRangedHitModifier = function() return M.combat.other.ranged end
     G.GetSpellHitModifier = function() return M.combat.other.spell end
     G.C_Secrets = { ShouldUnitStatsBeSecret = function() return M.combat.secret end }
+    G.CR_CRIT_MELEE, G.CR_CRIT_RANGED, G.CR_CRIT_SPELL = 9, 10, 11
+    local function sheet(f) return function(...) if M.sheet then return f(M.sheet, ...) end end end
+    G.UnitStat = sheet(function(s, _, i) local v = s.primary[i] or 0 return v, v, 0, 0 end)
+    G.UnitAttackPower = sheet(function(s) return s.ap, 0, 0 end)
+    G.UnitRangedAttackPower = sheet(function(s) return s.rap, 0, 0 end)
+    G.GetCritChance = sheet(function(s) return s.crit.melee end)
+    G.GetRangedCritChance = sheet(function(s) return s.crit.ranged end)
+    G.GetSpellCritChance = sheet(function(s) return s.crit.spell end)
+    G.GetSpellBonusDamage = sheet(function(s) return s.spell end)
+    G.GetSpellBonusHealing = sheet(function(s) return s.heal end)
+    G.UnitArmor = sheet(function(s) return s.armor, s.armor, s.armor end)
+    -- Converters: 1% crit per 20 Agility (as a fraction, like the game),
+    -- 1 attack power per Agility, 2 ranged attack power per Agility.
+    G.GetCritChanceFromStat = function(stat, v) return stat == 2 and v / 2000 or 0 end
+    G.GetSpellCritChanceFromStat = function(stat, v) return stat == 4 and v / 6000 or 0 end
+    G.GetAttackPowerForStat = function(stat, v) return (stat == 1 or stat == 2) and v or 0 end
+    G.GetRangedAttackPowerForStat = function(stat, v) return stat == 2 and 2 * v or 0 end
+    G.Settings = {
+        VarType = { Boolean = "boolean" },
+        RegisterVerticalLayoutCategory = function(name) return { name = name, GetID = function() return 7 end } end,
+        RegisterProxySetting = function(_, var, _, label, default, get, set)
+            local s = { var = var, label = label, default = default, get = get, set = set }
+            M.settings[var] = s
+            return s
+        end,
+        CreateCheckbox = function() end,
+        RegisterAddOnCategory = function() end,
+        NotifyUpdate = function() end,
+        OpenToCategory = function(id) M.openedSettings = id end,
+    }
     G.issecretvalue = function() return false end
     G.SlashCmdList = {}
     G.C_AddOns = { GetAddOnMetadata = function() return "test" end }

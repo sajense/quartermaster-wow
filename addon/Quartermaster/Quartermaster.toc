@@ -25,9 +25,11 @@ Sources.lua
 Compare.lua
 Stats.lua
 Hit.lua
+Sheet.lua
 Farm.lua
 Tooltip.lua
 Share.lua
 Choice.lua
 Window.lua
+Options.lua
 Commands.lua

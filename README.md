@@ -32,8 +32,14 @@ works with a gamepad in Forever's gamepad mode too.
   target you choose ("Ranged hit 5.0% now, 7.0% with this plan · 1.0%
   short of 8.0%"). Read from the game like the character sheet does, so
   talents, race and buffs count; the tooltip splits gear from talents and
-  shows Blizzard's hit cap note. Then every item stat now and with the
-  plan, and the change.
+  shows Blizzard's hit cap note. Then your character sheet (Strength,
+  Agility, attack power, crit, spell damage, armor, ...), now and with the
+  plan: "now" is what the game shows, talents, race and buffs included;
+  the plan adds the gear change on top using the game's own conversions
+  (Agility to crit and attack power, rating to %). Stats for your hit type
+  (melee, ranged or spell) are shown. Turn "Include talents, race and
+  buffs" off (Stats tab, or Options > AddOns > Quartermaster) for item
+  stats only.
   Click a stat to focus on it: focus stats stay on top. Item sets in the
   plan and worn now.
 - **Farm tab:** every BiS you don't have yet, grouped by where it comes

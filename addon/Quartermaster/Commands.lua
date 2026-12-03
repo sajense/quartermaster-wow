@@ -19,7 +19,8 @@ local function showHelp()
     print("  /qm - open or close the window")
     print("  /qm list [name] - the active plan in chat (yours, or another character's)")
     print("  /qm plans - your plans; /qm plan <name or number> - switch plan")
-    print("  /qm stats - what your plan changes (item stats)")
+    print("  /qm stats - what your plan changes")
+    print("  /qm options - settings; /qm talents on|off - include talents, race and buffs in stats")
     print("  /qm add <item link or ID> [slot] - make it the BiS for that slot")
     print("  /qm alternative <item link or ID> [slot] - add it as an alternative to the BiS")
     print("  /qm remove <item link or ID>")
@@ -188,6 +189,21 @@ commands.stats = function()
     end
 end
 
+commands.options = function()
+    if not QM.Options:Open() then QM:Print("open Options > AddOns > Quartermaster (not available in combat)") end
+end
+
+commands.talents = function(arg)
+    arg = (arg or ""):lower()
+    if arg ~= "on" and arg ~= "off" then
+        QM:Print("talents, race and buffs in stats: %s (/qm talents on|off)",
+            QM.Stats:IncludeTalents() and "on" or "off")
+        return
+    end
+    QM.Options:Set("includeTalents", arg == "on")
+    QM:Print("talents, race and buffs in stats: %s", arg)
+end
+
 commands.export = function()
     QM:Print("copy this: %s", QM.Share:Export(QM.me))
 end
@@ -199,8 +215,8 @@ commands.import = function(arg)
     QM:Print("imported %d items%s", n, extra)
 end
 
-function Quartermaster_OnCompartmentClick()
-    commands.toggle()
+function Quartermaster_OnCompartmentClick(_, button)
+    if button == "RightButton" then commands.options() else commands.toggle() end
 end
 
 function Quartermaster_OnCompartmentEnter(_, frame)
@@ -209,6 +225,7 @@ function Quartermaster_OnCompartmentEnter(_, frame)
     local total, done, pct = QM.Wishlist:Progress(QM.me)
     GameTooltip:AddLine(string.format("%d of %d BiS farmed (%d%%)", done, total, pct), 1, 1, 1)
     GameTooltip:AddLine("Click: open or close", 0.7, 0.7, 0.7)
+    GameTooltip:AddLine("Right-click: settings", 0.7, 0.7, 0.7)
     GameTooltip:Show()
 end
 
