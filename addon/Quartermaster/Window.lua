@@ -35,18 +35,18 @@ local W = QM:RegisterModule("Window", {})
 local WIDTH, HEIGHT = 880, 560
 local LEFT_X = 22
 local DOLL_W = 340           -- the character page: slots around the model
-local ICON, ICON_STEP = 40, 47
+local ICON, ICON_STEP = 40, 45
+local INSET = 6              -- slots sit this far inside the character page's frame
 local SLOTS_Y = -96
 local RIGHT_X = LEFT_X + DOLL_W + 26
 local RIGHT_W = WIDTH - RIGHT_X - 18
 local ROW_H = 36
 local MAX_ROWS = 12          -- rows in the pool (search, Farm, Alts)
 local SLOT_ROWS = 5          -- the slot's own items (where-to-get-it and the note take the rest)
-local STAT_ROWS, STAT_H = 13, 18
-local STATS_Y = -78          -- the stats table, under the hit line
-local STATS_Y_EXPERTISE = -100  -- ... and under the expertise line (melee plans)
 
-W.TABS = { "Slot", "Stats", "Farm", "Alts" }
+W.TABS = { "Gear", "Slot", "Stats", "Farm", "Alts" }
+local TAB_GEAR, TAB_SLOT, TAB_STATS, TAB_FARM = 1, 2, 3, 4   -- 5: Alts
+W.TAB_GEAR, W.TAB_SLOT, W.TAB_STATS, W.TAB_FARM, W.TAB_ALTS = 1, 2, 3, 4, 5
 
 -- Character page order: left column, right column, weapons underneath.
 W.COLUMNS = {
@@ -64,6 +64,12 @@ local SLOT_NAMES = {
 }
 
 local GOLD = "|cffffd100"
+-- A global string of the game's (GlobalStrings), with a fallback.
+local function gs(name, fallback)
+    local v = _G[name]
+    return type(v) == "string" and v or fallback
+end
+local OWNED = { equipped = true, bags = true, bank = true }
 
 local function emptyIcon(slotID)
     local ok, _, texture = pcall(GetInventorySlotInfo, SLOT_NAMES[slotID])
@@ -246,13 +252,13 @@ function W:SlotPoint(col, row)
     local rightRows = #self.COLUMNS[2]
     if col == 1 then
         local step = (rightRows - 1) * ICON_STEP / (#self.COLUMNS[1] - 1)
-        return LEFT_X, SLOTS_Y - (row - 1) * step
+        return LEFT_X + INSET, SLOTS_Y - (row - 1) * step
     elseif col == 2 then
-        return LEFT_X + DOLL_W - ICON, SLOTS_Y - (row - 1) * ICON_STEP
+        return LEFT_X + DOLL_W - ICON - INSET, SLOTS_Y - (row - 1) * ICON_STEP
     end
     local n = #self.COLUMNS[3]
     local x0 = LEFT_X + (DOLL_W - n * ICON - (n - 1) * 10) / 2
-    return x0 + (row - 1) * (ICON + 10), SLOTS_Y - rightRows * ICON_STEP - 4
+    return x0 + (row - 1) * (ICON + 10), SLOTS_Y - rightRows * ICON_STEP - 10
 end
 
 -- The slot buttons are the game's own item buttons with the character
@@ -261,8 +267,8 @@ end
 function W:BuildSlots(f)
     f.slots = {}
     local panel = CreateFrame("Frame", nil, f)
-    panel:SetPoint("TOPLEFT", LEFT_X - 8, SLOTS_Y + 8)
-    panel:SetSize(DOLL_W + 16, #self.COLUMNS[2] * ICON_STEP + ICON + 18)
+    panel:SetPoint("TOPLEFT", LEFT_X - 10, SLOTS_Y + 12)
+    panel:SetSize(DOLL_W + 20, #self.COLUMNS[2] * ICON_STEP + ICON + 30)
     panel.border = panel:CreateTexture(nil, "BACKGROUND", nil, -3)
     panel.border:SetAtlas("UI-HUD-ActionBar-Frame")
     panel.border:SetAllPoints()
@@ -334,9 +340,9 @@ end
 -- buttons. Only for the character you're logged in as: the game can't
 -- show another one.
 function W:BuildModel(f)
-    local x1 = LEFT_X + ICON + 12
-    local w = DOLL_W - 2 * ICON - 24
-    local h = #self.COLUMNS[2] * ICON_STEP - 34
+    local x1 = LEFT_X + INSET + ICON + 10
+    local w = DOLL_W - 2 * (ICON + INSET) - 20
+    local h = #self.COLUMNS[2] * ICON_STEP - 40
     local m = CreateFrame("ModelScene", "QuartermasterModel", f, "PanningModelSceneMixinTemplate")
     m:SetPoint("TOPLEFT", x1, SLOTS_Y)
     m:SetSize(w, h)
@@ -369,16 +375,27 @@ function W:BuildModel(f)
     f.modelNote:SetWidth(w - 10)
     f.modelNote:SetText("Log in on this character to see it wear the plan.")
 
-    local function toggle(name, text, worn, anchor)
-        local b = button(f, name, text, 64, function()
-            W.showWorn = worn
-            W:DrawModel()
-        end)
-        b:SetPoint(anchor[1], anchor[2], anchor[3], anchor[4], anchor[5])
-        return b
-    end
-    f.planView = toggle("QuartermasterViewPlan", "Plan", false, { "TOPRIGHT", m, "BOTTOM", -2, -6 })
-    f.wornView = toggle("QuartermasterViewWorn", "Worn", true, { "TOPLEFT", m, "BOTTOM", 2, -6 })
+    -- What the character is shown in: a caption on the scene, and a box to
+    -- preview the plan's gear (off: what's equipped, as on the character page).
+    f.modelCaption = m:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    f.modelCaption:SetPoint("BOTTOM", m, "BOTTOM", 0, 6)
+    local preview = CreateFrame("CheckButton", "QuartermasterPreview", f, "UICheckButtonTemplate")
+    preview:SetSize(22, 22)
+    preview:SetPoint("TOPLEFT", m, "BOTTOMLEFT", 0, -3)
+    preview.label = preview:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    preview.label:SetPoint("LEFT", preview, "RIGHT", 0, 1)
+    preview.label:SetText("Preview this plan")
+    preview:SetChecked(true)
+    preview:SetScript("OnClick", function(b)
+        W.showWorn = not b:GetChecked()
+        W:DrawModel()
+    end)
+    preview:SetScript("OnEnter", function(b)
+        textTooltip(b, "Preview this plan",
+            "On: your character wears the plan's gear, like the dressing room. Off: what you have equipped.")
+    end)
+    preview:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    f.preview = preview
 end
 
 local function gamepad()
@@ -394,8 +411,10 @@ function W:DrawModel()
     m:SetShown(mine)
     f.modelNote:SetShown(not mine)
     f.modelControls:SetShown(mine and not gamepad())
-    f.planView:SetEnabled(mine and self.showWorn)
-    f.wornView:SetEnabled(mine and not self.showWorn)
+    f.preview:SetShown(mine)
+    f.preview:SetChecked(not self.showWorn)
+    f.modelCaption:SetText(self.showWorn and gs("EQUIPPED", "Equipped")
+        or ("Preview: " .. QM.Plans:Active(self.key).name))
     if not mine then return end
     -- Only re-dress when something changed (redraws happen often).
     local wear = {}
@@ -505,13 +524,13 @@ end
 
 function W:PlanMenu(root)
     local key = self.key
-    root:CreateTitle("Plans of " .. QM:ShortName(key))
+    root:CreateTitle("Plans of " .. QM:ColoredName(key))
     for i, p in ipairs(QM.Plans:List(key)) do
         root:CreateRadio(p.name, function(index) return index == QM.Plans:ActiveIndex(key) end,
             function(index) QM.Plans:SetActive(key, index) end, i)
     end
     root:CreateButton("New plan from equipped gear", function()
-        QM.Plans:New(key, "Current gear", "equipped")
+        QM.Plans:New(key, "From equipped gear", "equipped")
         W:StartRename()
     end)
     root:CreateButton("New empty plan", function()
@@ -572,7 +591,7 @@ function W:BuildList(f)
     f:SetScript("OnMouseWheel", function(_, delta) W:Scroll(delta < 0 and 1 or -1) end)
     -- Paging, for the gamepad (and anyone without a wheel): bottom right.
     f.next = button(f, "QuartermasterNext", ">", 26, function() W:Scroll(W:RowCount() - 1) end)
-    f.next:SetPoint("BOTTOMRIGHT", -14, 14)
+    f.next:SetPoint("BOTTOMRIGHT", -14, 28)
     f.prev = button(f, "QuartermasterPrev", "<", 26, function() W:Scroll(-(W:RowCount() - 1)) end)
     f.prev:SetPoint("RIGHT", f.next, "LEFT", -2, 0)
     f.more = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -609,11 +628,11 @@ function W:BuildSlotTab(f)
 
     -- A note per slot of the plan: the enchant, a reminder.
     f.noteLabel = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    f.noteLabel:SetPoint("BOTTOMLEFT", RIGHT_X + 4, 44)
+    f.noteLabel:SetPoint("BOTTOMLEFT", RIGHT_X + 4, 56)
     f.noteLabel:SetText("Note for this slot (enchant, reminder)")
     local note = CreateFrame("EditBox", "QuartermasterNote", f, "InputBoxTemplate")
     note:SetSize(RIGHT_W - 130, 20)
-    note:SetPoint("BOTTOMLEFT", RIGHT_X + 10, 18)
+    note:SetPoint("BOTTOMLEFT", RIGHT_X + 10, 30)
     note:SetAutoFocus(false)
     note:SetMaxLetters(80)
     -- The note belongs to the slot (and character) it was opened for: the
@@ -626,13 +645,23 @@ function W:BuildSlotTab(f)
     note:SetScript("OnEnterPressed", function(b) b:ClearFocus() end)
     -- Where the planned item comes from, on the map.
     local map = button(f, "QuartermasterShowOnMap", "Show on map", 120, function() W:ShowOnMap() end)
-    map:SetPoint("BOTTOMLEFT", RIGHT_X + 6, 64)
+    map:SetPoint("BOTTOMLEFT", RIGHT_X + 6, 76)
     map:SetScript("OnEnter", function(b)
         local place = b.place
         if place then textTooltip(b, "Show on map", place[4] .. "\nSets the game's map pin and shows the way.") end
     end)
     map:SetScript("OnLeave", function() GameTooltip:Hide() end)
     f.mapButton = map
+    -- Back to what's equipped: plan the worn item again (the planned one
+    -- stays as an alternative).
+    local worn = button(f, "QuartermasterUseEquipped", "Use equipped", 120, function() W:UseEquipped() end)
+    worn:SetPoint("LEFT", map, "RIGHT", 6, 0)
+    worn:SetScript("OnEnter", function(b)
+        textTooltip(b, "Use equipped",
+            "Plan the item you have equipped in this slot again. What's planned now stays as an alternative.")
+    end)
+    worn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    f.useEquipped = worn
     note:SetScript("OnEscapePressed", function(b)
         b.key, b.slotID = nil, nil      -- don't save
         b:ClearFocus()
@@ -641,81 +670,71 @@ function W:BuildSlotTab(f)
     f.note = note
 end
 
--- One row of the stats table: focus mark, stat, now, plan, change.
+-- The Stats tab looks like the character page's stats: category title
+-- bars (UI-Character-Info-Title) and "Label: value" lines on the page's
+-- line art, with the plan's value and the change next to today's.
+local STAT_POOL, STAT_H, STAT_HEAD_H = 24, 19, 24
+local STATS_TOP, STATS_BOTTOM = -78, -500
+
 local function newStatRow(parent, i)
     local r = CreateFrame("Button", "QuartermasterStat" .. i, parent)
     r:SetSize(RIGHT_W, STAT_H)
+    r.bg = r:CreateTexture(nil, "BACKGROUND")
+    r.bg:SetPoint("TOPLEFT", 0, 0)
+    r.bg:SetPoint("BOTTOMRIGHT", 0, 0)
+    r.title = r:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    r.title:SetPoint("CENTER", 0, 1)
     r.mark = r:CreateTexture(nil, "ARTWORK")
     r.mark:SetAtlas("PetJournal-FavoritesIcon")
-    r.mark:SetSize(14, 14)
-    r.mark:SetPoint("LEFT", 2, 0)
-    r.label = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    r.mark:SetSize(12, 12)
+    r.mark:SetPoint("LEFT", 4, 0)
+    r.label = r:CreateFontString(nil, "ARTWORK", "GameFontNormal")
     r.label:SetPoint("LEFT", 20, 0)
-    r.label:SetWidth(RIGHT_W - 170)
+    r.label:SetWidth(RIGHT_W - 190)
     r.label:SetJustifyH("LEFT")
     r.label:SetWordWrap(false)
     local function col(x)
-        local fs = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        local fs = r:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
         fs:SetPoint("RIGHT", r, "RIGHT", x, 0)
-        fs:SetWidth(50)
+        fs:SetWidth(58)
         fs:SetJustifyH("RIGHT")
         return fs
     end
-    r.now, r.plan, r.delta = col(-110), col(-56), col(-4)
+    r.now, r.plan, r.delta = col(-128), col(-66), col(-8)
     r:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+    -- The hit row opens the hit menu; other rows toggle focus.
+    function r.GenerateMenu() end
+    function r.IsMenuOpen() return QM.Choice.owner == r and QM.Choice:IsOpen() end
     r:SetScript("OnClick", function(row)
-        if row.stat then QM.Plans:ToggleFocus(W.key, row.stat.key) end
-    end)
-    r:SetScript("OnEnter", function(row)
-        if not row.stat then return end
-        local text = row.stat.focus and "Click: stop focusing on this stat"
-            or "Click: focus on this stat. Focus stats stay at the top and are what this plan is for."
-        if row.stat.key == "sheet:weaponRanged" then
-            text = "Weapon damage is the top stat for hunters (WoW Forever guides). Aimed Shot uses the "
-                .. "weapon's damage per hit, not its speed, so a slower weapon can be better: compare the "
-                .. "weapons' damage in their tooltips.\n\n" .. text
-        elseif row.stat.key == "sheet:weaponMelee" then
-            text = "Weapon damage is the top stat for physical damage (WoW Forever guides).\n\n" .. text
+        local stat = row.stat
+        if not stat then return end
+        if stat.key == "hit" then
+            row.menuGen = function(_, root) W:HitMenu(root) end
+            QM.Choice:Open(row)
+        elseif not stat.header and stat.key ~= "expertise" then
+            QM.Plans:ToggleFocus(W.key, stat.key)
         end
-        textTooltip(row, row.stat.label, text)
     end)
+    r:SetScript("OnEnter", function(row) W:StatTooltip(row) end)
     r:SetScript("OnLeave", function() GameTooltip:Hide() end)
     return r
 end
 
--- Hit: now, with the plan, and against a target. Click for the menu
--- (which hit, which target); the tooltip shows where it comes from.
-function W:BuildHitLine(f)
-    local b = CreateFrame("Button", "QuartermasterHit", f)
-    b:SetSize(RIGHT_W, 22)
-    b:SetPoint("TOPLEFT", RIGHT_X, -50)
-    b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-    b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    b.text:SetPoint("LEFT", 4, 0)
-    b.text:SetPoint("RIGHT", -16, 0)
-    b.text:SetJustifyH("LEFT")
-    b.text:SetWordWrap(false)
-    b.arrow = b:CreateTexture(nil, "ARTWORK")
-    b.arrow:SetAtlas("common-dropdown-icon-next", true)
-    b.arrow:SetPoint("RIGHT", -2, 0)
-    QM.Choice.Attach(b, function(_, root) W:HitMenu(root) end)
-    b:SetScript("OnEnter", function(btn) W:HitTooltip(btn) end)
-    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    f.hit = b
-
-    -- Expertise, for melee plans: against the boss dodge cap.
-    local x = CreateFrame("Button", "QuartermasterExpertise", f)
-    x:SetSize(RIGHT_W, 22)
-    x:SetPoint("TOPLEFT", RIGHT_X, -72)
-    x:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-    x.text = x:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    x.text:SetPoint("LEFT", 4, 0)
-    x.text:SetPoint("RIGHT", -4, 0)
-    x.text:SetJustifyH("LEFT")
-    x.text:SetWordWrap(false)
-    x:SetScript("OnEnter", function(btn) W:ExpertiseTooltip(btn) end)
-    x:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    f.expertise = x
+function W:StatTooltip(row)
+    local stat = row.stat
+    if not stat or stat.header then return end
+    if stat.key == "hit" then return self:HitTooltip(row) end
+    if stat.key == "expertise" then return self:ExpertiseTooltip(row) end
+    local text = stat.focus and "Click: stop focusing on this stat"
+        or "Click: focus on this stat. Focus stats are listed first and are what this plan is for."
+    if stat.key == "sheet:weaponRanged" then
+        text = "Weapon damage is the top stat for hunters (WoW Forever guides). Aimed Shot uses the "
+            .. "weapon's damage per hit, not its speed, so a slower weapon can be better: compare the "
+            .. "weapons' damage in their tooltips.\n\n" .. text
+    elseif stat.key == "sheet:weaponMelee" then
+        text = "Weapon damage is the top stat for physical damage (WoW Forever guides).\n\n" .. text
+    end
+    textTooltip(row, stat.label, text)
 end
 
 function W:ExpertiseTooltip(owner)
@@ -801,8 +820,7 @@ function W:HitTooltip(owner)
 end
 
 function W:BuildStatsTab(f)
-    self:BuildHitLine(f)
-    -- The "Include talents, race and buffs" setting, right where it acts.
+    -- Where the numbers come from, right where it acts.
     local talents = CreateFrame("CheckButton", "QuartermasterTalents", f, "UICheckButtonTemplate")
     talents:SetSize(22, 22)
     talents:SetPoint("TOPRIGHT", -112, -28)
@@ -818,32 +836,29 @@ function W:BuildStatsTab(f)
     end)
     talents:SetScript("OnLeave", function() GameTooltip:Hide() end)
     f.talents = talents
+    -- Column titles over the values.
     local head = CreateFrame("Frame", nil, f)
-    head:SetSize(RIGHT_W, STAT_H)
-    head:SetPoint("TOPLEFT", RIGHT_X, STATS_Y)
+    head:SetSize(RIGHT_W, 16)
+    head:SetPoint("TOPLEFT", RIGHT_X, STATS_TOP + 18)
     local function col(text, x, justify)
         local fs = head:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
         if justify == "LEFT" then
             fs:SetPoint("LEFT", x, 0)
         else
             fs:SetPoint("RIGHT", head, "RIGHT", x, 0)
-            fs:SetWidth(50)
+            fs:SetWidth(58)
         end
         fs:SetJustifyH(justify)
         fs:SetText(text)
         return fs
     end
-    f.statSource = col("Stat", 20, "LEFT")
-    col("Now", -110, "RIGHT")
-    col("Plan", -56, "RIGHT")
-    col("Change", -4, "RIGHT")
+    f.statSource = col("", 4, "LEFT")
+    col("Now", -128, "RIGHT")
+    col("Plan", -66, "RIGHT")
+    col("Change", -8, "RIGHT")
     f.statHead = head
     f.statRows = {}
-    for i = 1, STAT_ROWS do
-        local r = newStatRow(f, i)
-        r:SetPoint("TOPLEFT", RIGHT_X, STATS_Y - i * STAT_H)
-        f.statRows[i] = r
-    end
+    for i = 1, STAT_POOL do f.statRows[i] = newStatRow(f, i) end
 end
 
 function W:Build()
@@ -853,7 +868,7 @@ function W:Build()
     f:SetSize(WIDTH, HEIGHT)
     local p = QM.db.window.point
     f:SetPoint(p[1], p[2], p[3], p[4], p[5])
-    f:SetFrameStrata("HIGH")
+    f:SetFrameStrata("MEDIUM")    -- like the game's own panels: the world map opens above it
     f:SetToplevel(true)
     f:EnableMouse(true)
     f:SetMovable(true)
@@ -912,7 +927,7 @@ W.offset = 0
 
 function W:CharLabel(key)
     local c = QM.db.chars[key] or {}
-    local label = QM:ShortName(key)
+    local label = QM:ColoredName(key)
     if c.level then label = label .. " (" .. c.level .. ")" end
     return label
 end
@@ -945,7 +960,7 @@ function W:Select(slotID)
     self:FinishEditing()
     self.slotID = slotID
     self.offset = 0
-    self.tab = 1
+    self.tab = TAB_SLOT
     if self.results and QM.db.settings.searchSlotOnly then
         self:RunSearch()
     else
@@ -954,13 +969,13 @@ function W:Select(slotID)
 end
 
 function W:RowCount()
-    if self.tab == 1 and not self.results then return SLOT_ROWS end
-    return self.tab == 1 and MAX_ROWS - 1 or MAX_ROWS
+    if self.tab == TAB_SLOT and not self.results then return SLOT_ROWS end
+    return self.tab == TAB_SLOT and MAX_ROWS - 1 or MAX_ROWS
 end
 
 function W:Scroll(step)
-    local n = self.tab == 2 and #(self.statList or {}) or #(self.items or {})
-    local shown = self.tab == 2 and STAT_ROWS or self:RowCount()
+    local n = self.tab == TAB_STATS and #(self.statList or {}) or #(self.items or {})
+    local shown = self.tab == TAB_STATS and (self.statShown or 1) or self:RowCount()
     self.offset = math.max(0, math.min(self.offset + step, n - shown))
     self:Refresh()
 end
@@ -991,10 +1006,15 @@ end
 function W:ShowPlace(place)
     local ok, why = QM.Map:Show(place)
     if ok then
-        QM:Print("map pin: %s", place[4])
+        QM:Print(why and "map pin: %s" or "map pin: %s. Open your map to see it; the game shows the way.", place[4])
     else
         QM:Print("can't show it on the map: %s", why)
     end
+end
+
+function W:UseEquipped()
+    local itemID, why = QM.Wishlist:UseEquipped(self.key, self.slotID)
+    if not itemID then QM:Print("can't: %s", why) end
 end
 
 function W:ShowOnMap()
@@ -1019,7 +1039,7 @@ function W:RunSearch()
         self:Refresh()
         return
     end
-    self.tab = 1
+    self.tab = TAB_SLOT
     self.offset = 0
     self.searchNote = nil
     local c = QM.db.chars[self.key]
@@ -1147,6 +1167,30 @@ function W:SearchItems()
     return items
 end
 
+-- Every slot of the plan, like the spreadsheet: the planned item, whether
+-- you have it, and where it comes from. Slots still needed first.
+function W:GearItems()
+    local needed, rest = {}, {}
+    for _, row in ipairs(QM.Wishlist:Rows(self.key)) do
+        local slotID = row.slotID
+        local item = { slotID = slotID, onClick = function() self:Select(slotID) end }
+        if row.pick then
+            local status = QM.Wishlist:StatusText(row.status, row.from)
+            local source = sourceLine(row.pick)
+            item.itemID = row.pick
+            item.sub = row.slot .. " · " .. status .. (source and (" · " .. source) or "")
+            item.hint = "Click: show this slot"
+            if OWNED[row.status] then rest[#rest + 1] = item else needed[#needed + 1] = item end
+        else
+            item.empty = row.slot
+            item.sub = "Nothing planned"
+            rest[#rest + 1] = item
+        end
+    end
+    for _, it in ipairs(rest) do needed[#needed + 1] = it end
+    return needed
+end
+
 function W:FarmItems()
     local items = {}
     for _, g in ipairs(QM.Farm:Groups(self.key)) do
@@ -1171,7 +1215,7 @@ function W:AltsItems()
     for _, g in ipairs(QM.Alts:GiveAway(self.key)) do
         items[#items + 1] = {
             itemID = g.itemID,
-            sub = string.format("for %s, %s (%s) by %s", QM:ShortName(g.to), QM.Slots:Name(g.slotID),
+            sub = string.format("for %s, %s (%s) by %s", QM:ColoredName(g.to), QM.Slots:Name(g.slotID),
                 g.rank == 1 and "planned" or "alternative", g.route),
         }
     end
@@ -1179,7 +1223,7 @@ function W:AltsItems()
         items[#items + 1] = {
             itemID = w.itemID, slotID = w.slotID,
             sub = string.format("for %s: %s", QM.Slots:Name(w.slotID),
-                w.from == "Warband bank" and "in the Warband bank" or ("on " .. QM:ShortName(w.from))),
+                w.from == "Warband bank" and "in the Warband bank" or ("on " .. QM:ColoredName(w.from))),
         }
     end
     return items
@@ -1193,7 +1237,7 @@ function W:DrawHeader()
     local f = self.frame
     local plan = QM.Plans:Active(self.key)
     f.who:SetText(self:CharLabel(self.key))
-    if not f.rename:IsShown() then f.plan:SetText(plan.name) end
+    if not f.rename:IsShown() then f.plan:SetText("Plan: " .. plan.name) end
     local total, done, pct = QM.Wishlist:Progress(self.key)
     f.progress:SetText(total > 0 and string.format("%d of %d planned items owned · %d%%", done, total, pct)
         or "Nothing planned yet: click a slot")
@@ -1203,7 +1247,6 @@ end
 -- The character page: each slot shows its planned item (empty-slot art
 -- when nothing is planned), a check when it's owned, "+N" alternatives,
 -- and a red tint when the character can't use it.
-local OWNED = { equipped = true, bags = true, bank = true }
 function W:DrawSlots()
     local f = self.frame
     for _, row in ipairs(QM.Wishlist:Rows(self.key)) do
@@ -1237,6 +1280,15 @@ function W:DrawList(y)
         b:SetPoint("TOPLEFT", RIGHT_X, y - (i - 1) * ROW_H)
         if item and item.header then
             showHeader(b, item.header, item.sub)
+        elseif item and item.empty then
+            b.icon:SetTexture(emptyIcon(item.slotID))
+            b.icon:SetDesaturated(true)
+            b.icon:SetVertexColor(1, 1, 1)
+            b.icon:Show()
+            b.iconFrame:Show()
+            b.name:SetText(item.empty)
+            b.name:SetTextColor(0.5, 0.5, 0.5)
+            b.sub:SetText(item.sub or "")
         elseif item then
             showItem(b, item.itemID)
             if item.unusable then b.icon:SetVertexColor(1, 0.25, 0.25) else b.icon:SetVertexColor(1, 1, 1) end
@@ -1258,43 +1310,124 @@ function W:DrawList(y)
     f.info:SetPoint("RIGHT", -18, 0)
 end
 
+-- Stats as the character page groups them (its own category names).
+local CATEGORY = {
+    focus = "Focus",
+    weapons = gs("STAT_CATEGORY_WEAPONS", "Weapons"),
+    primary = gs("STAT_CATEGORY_PRIMARY_ATTRIBUTES", "Primary Attributes"),
+    modifiers = gs("STAT_CATEGORY_MODIFIERS", "Modifiers"),
+    defense = gs("STAT_CATEGORY_DEFENSE", "Defense"),
+    other = "Other item stats",
+}
+local CATEGORY_ORDER = { "focus", "weapons", "primary", "modifiers", "defense", "other" }
+
+local function categoryOf(key)
+    local k = key:gsub("^sheet:", "")
+    if k:find("^weapon") or k == "ap" or k == "rap" or k:find("DAMAGE_PER_SECOND") or k:find("ATTACK_POWER") then
+        return "weapons"
+    end
+    if k == "str" or k == "agi" or k == "sta" or k == "int" or k == "spi"
+        or k:find("STRENGTH") or k:find("AGILITY") or k:find("STAMINA") or k:find("INTELLECT")
+        or k:find("SPIRIT") then
+        return "primary"
+    end
+    if k:find("^crit") or k == "spellDamage" or k == "healing" or k == "hit" or k == "expertise"
+        or k:find("CRIT") or k:find("HIT") or k:find("EXPERTISE") or k:find("SPELL") or k:find("HEAL") then
+        return "modifiers"
+    end
+    if k == "armor" or k:find("ARMOR") or k:find("RESISTANCE0") or k:find("DEFENSE") or k:find("DODGE")
+        or k:find("PARRY") or k:find("BLOCK") then
+        return "defense"
+    end
+    return "other"
+end
+
+-- Header and stat entries for the Stats tab, in the character page's order.
+function W:StatEntries()
+    local rows, mode = QM.Stats:Rows(self.key)
+    local groups = {}
+    local function put(cat, r) groups[cat] = groups[cat] or {} table.insert(groups[cat], r) end
+    for _, r in ipairs(rows) do put(r.focus and "focus" or categoryOf(r.key), r) end
+    -- Hit and expertise, measured like the character page's, with targets.
+    local s = QM.Hit:Summary(self.key)
+    if s then
+        put("modifiers", { key = "hit", label = s.label .. " chance", now = s.now, plan = s.plan,
+            delta = s.plan - s.now, percent = true, short = s.short, target = s.target })
+    end
+    local x = QM.Hit:Expertise(self.key)
+    if x then
+        put("modifiers", { key = "expertise", label = "Expertise", now = x.now, plan = x.plan,
+            delta = x.plan - x.now, percent = true, short = x.short, target = x.dodge })
+    end
+    local list = {}
+    for _, cat in ipairs(CATEGORY_ORDER) do
+        if groups[cat] then
+            list[#list + 1] = { header = true, label = CATEGORY[cat] }
+            for _, r in ipairs(groups[cat]) do list[#list + 1] = r end
+        end
+    end
+    return list, mode
+end
+
+local function fmt(v, percent, signed)
+    if percent then
+        return (signed and v > 0 and "+" or "") .. string.format("%.1f%%", v)
+    end
+    return QM.Stats:Format(v, signed)
+end
+
 function W:DrawStats()
     local f = self.frame
-    local line, measured = QM.Hit:Line(self.key)
-    f.hit.text:SetText(line)
-    if not measured then f.hit.text:SetTextColor(0.6, 0.6, 0.6) else f.hit.text:SetTextColor(1, 1, 1) end
-    local xline = QM.Hit:ExpertiseLine(self.key)
-    f.expertise:SetShown(xline ~= nil)
-    f.expertise.text:SetText(xline or "")
-    local top = xline and STATS_Y_EXPERTISE or STATS_Y
-    f.statHead:ClearAllPoints()
-    f.statHead:SetPoint("TOPLEFT", RIGHT_X, top)
-    for i, r in ipairs(f.statRows) do
-        r:ClearAllPoints()
-        r:SetPoint("TOPLEFT", RIGHT_X, top - i * STAT_H)
-    end
     local mode
-    self.statList, mode = QM.Stats:Rows(self.key)
-    f.statSource:SetText(mode == "sheet" and "Stat (character page)" or "Stat (gear only)")
+    self.statList, mode = self:StatEntries()
     f.talents:SetChecked(QM.Stats:IncludeTalents())
+    f.statSource:SetText(mode == "sheet" and "From your character page" or "From the gear alone")
+    local y, used = STATS_TOP, 0
+    self.statShown = 0
     for i, r in ipairs(f.statRows) do
-        local s = self.statList[i + self.offset]
-        r.stat = s
-        r:SetShown(s ~= nil)
-        if s then
-            r.mark:SetDesaturated(not s.focus)
-            r.mark:SetAlpha(s.focus and 1 or 0.25)
-            r.label:SetText(s.label)
-            if s.focus then r.label:SetTextColor(1, 0.82, 0) else r.label:SetTextColor(0.9, 0.9, 0.9) end
-            r.now:SetText(QM.Stats:Format(s.now))
-            r.plan:SetText(QM.Stats:Format(s.plan))
-            r.delta:SetText(s.delta == 0 and "" or QM.Stats:Format(s.delta, true))
-            if s.delta > 0 then
-                r.delta:SetTextColor(0.13, 1, 0.13)
-            elseif s.delta < 0 then
-                r.delta:SetTextColor(1, 0.25, 0.25)
+        local e = self.statList[i + self.offset]
+        local h = e and (e.header and STAT_HEAD_H or STAT_H) or 0
+        if e and y - h < STATS_BOTTOM then e = nil end
+        r.stat = e
+        r:SetShown(e ~= nil)
+        if e then
+            self.statShown = self.statShown + 1
+            r:ClearAllPoints()
+            r:SetPoint("TOPLEFT", RIGHT_X, y)
+            r:SetHeight(h)
+            y = y - h
+            used = used + h
+            r.title:SetShown(e.header == true)
+            r.label:SetShown(not e.header)
+            r.mark:SetShown(not e.header and e.key ~= "hit" and e.key ~= "expertise")
+            r.now:SetShown(not e.header)
+            r.plan:SetShown(not e.header)
+            r.delta:SetShown(not e.header)
+            if e.header then
+                r.bg:SetAtlas("UI-Character-Info-Title")
+                r.title:SetText(e.label)
             else
-                r.delta:SetTextColor(1, 1, 1)
+                r.bg:SetAtlas("UI-Character-Info-Line-Bounce2")
+                r.label:SetText(string.format(gs("STAT_FORMAT", "%s:"), e.label))
+                r.mark:SetDesaturated(not e.focus)
+                r.mark:SetAlpha(e.focus and 1 or 0.25)
+                r.now:SetText(fmt(e.now, e.percent))
+                r.plan:SetText(fmt(e.plan, e.percent))
+                -- Hit and expertise: the plan's value against the target.
+                if e.target and e.short then
+                    r.plan:SetTextColor(1, 0.5, 0.25)
+                elseif e.target then
+                    r.plan:SetTextColor(0.13, 1, 0.13)
+                else
+                    r.plan:SetTextColor(1, 1, 1)
+                end
+                local d = math.floor((e.delta or 0) * 10 + 0.5) / 10
+                r.delta:SetText(d == 0 and "" or fmt(d, e.percent, true))
+                if d > 0 then
+                    r.delta:SetTextColor(0.13, 1, 0.13)
+                elseif d < 0 then
+                    r.delta:SetTextColor(1, 0.25, 0.25)
+                end
             end
         end
     end
@@ -1305,27 +1438,28 @@ function W:DrawStats()
     local sets = QM.Stats:Sets(self.key)
     if #sets > 0 then
         lines[#lines + 1] = GOLD .. "Item sets|r (bonuses aren't in the numbers above)"
-        for _, s in ipairs(sets) do
-            lines[#lines + 1] = string.format("%s: %d in plan, %d now", s.name, s.plan, s.now)
+        for _, set in ipairs(sets) do
+            lines[#lines + 1] = string.format("%s: %d in plan, %d now", set.name, set.plan, set.now)
         end
     end
-    if mode == "sheet" then
-        lines[#lines + 1] = "|cff999999Now: your character sheet, talents, race and buffs included (as last "
-            .. "measured out of combat). Plan: the gear change added on top with the game's own conversions; "
-            .. "talents that raise a stat by a % aren't applied to the change.|r"
-    elseif mode == "unmeasured" then
-        lines[#lines + 1] = "|cff999999Item stats only until " .. QM:ShortName(self.key)
-            .. " logs in once (out of combat) to read the character sheet.|r"
-    else
-        lines[#lines + 1] = "|cff999999Item stats only (talents, race and buffs are switched off).|r"
+    if mode == "unmeasured" then
+        lines[#lines + 1] = "|cff999999Gear only until " .. QM:ShortName(self.key)
+            .. " logs in once (out of combat) to read the character page.|r"
     end
-    lines[#lines + 1] = "|cff999999Not counted: set bonuses, enchants, procs and bonuses against certain "
-        .. "enemies or in certain zones.|r"
-    local shown = math.max(0, math.min(STAT_ROWS, #self.statList - self.offset))
+    lines[#lines + 1] = "|cff999999Not counted: set bonuses, enchants, procs, and talents that raise a "
+        .. "stat by a %.|r"
     f.info:ClearAllPoints()
-    f.info:SetPoint("TOPLEFT", RIGHT_X + 4, top - (shown + 1) * STAT_H - 8)
+    f.info:SetPoint("TOPLEFT", RIGHT_X + 4, STATS_TOP - used - 8)
     f.info:SetPoint("RIGHT", -18, 0)
     f.info:SetText(table.concat(lines, "\n"))
+    -- More than fits: page through.
+    local more = #self.statList > self.statShown
+    f.more:SetShown(more or self.offset > 0)
+    f.prev:SetShown(more or self.offset > 0)
+    f.next:SetShown(more or self.offset > 0)
+    f.more:SetText(string.format("%d-%d of %d", self.offset + 1, self.offset + self.statShown, #self.statList))
+    f.prev:SetEnabled(self.offset > 0)
+    f.next:SetEnabled(self.offset + self.statShown < #self.statList)
 end
 
 function W:Refresh()
@@ -1337,7 +1471,7 @@ function W:Refresh()
     self:DrawHeader()
     self:DrawSlots()
 
-    local slotTab, statsTab = self.tab == 1, self.tab == 2
+    local slotTab, statsTab = self.tab == TAB_SLOT, self.tab == TAB_STATS
     local searching = slotTab and self.results ~= nil
     f.search:SetShown(slotTab)
     f.slotOnly:SetShown(slotTab)
@@ -1345,10 +1479,18 @@ function W:Refresh()
     local planned = slotTab and not searching and QM.Wishlist:Get(self.key, self.slotID)[1]
     f.mapButton.place = planned and QM.Map:For(planned) or nil
     f.mapButton:SetShown(f.mapButton.place ~= nil)
+    -- "Use equipped" when something is equipped there that isn't planned.
+    local c = QM.db.chars[self.key]
+    local worn = c and c.equipped and c.equipped[self.slotID]
+    f.useEquipped:SetShown(slotTab and not searching and worn ~= nil and worn ~= planned)
+    f.useEquipped:ClearAllPoints()
+    if f.mapButton:IsShown() then
+        f.useEquipped:SetPoint("LEFT", f.mapButton, "RIGHT", 6, 0)
+    else
+        f.useEquipped:SetPoint("BOTTOMLEFT", RIGHT_X + 6, 76)
+    end
     f.note:SetShown(slotTab and not searching)
     f.statHead:SetShown(statsTab)
-    f.hit:SetShown(statsTab)
-    f.expertise:SetShown(false)
     f.talents:SetShown(statsTab)
     f.slotOnly:SetChecked(QM.db.settings.searchSlotOnly)
     for _, r in ipairs(f.statRows) do r:SetShown(false) end
@@ -1358,10 +1500,11 @@ function W:Refresh()
     f.heading:SetWordWrap(false)
 
     local slotName = QM.Slots:Name(self.slotID)
+    local planName = QM.Plans:Active(self.key).name
     if statsTab then
         self.items = {}
         self:DrawList(-60)
-        f.heading:SetText("Stats now and with " .. QM.Plans:Active(self.key).name)
+        f.heading:SetText("Stats now and with the plan \"" .. planName .. "\"")
         self:DrawStats()
         return
     end
@@ -1375,10 +1518,14 @@ function W:Refresh()
         f.heading:SetText(slotName)
         f.info:SetText(self:SlotInfo())
         if not f.note:HasFocus() then f.note:SetText(QM.Plans:Note(self.key, self.slotID) or "") end
-    elseif self.tab == 3 then
+    elseif self.tab == TAB_GEAR then
+        self.items = self:GearItems()
+        f.heading:SetText("Gear in the plan \"" .. planName .. "\"")
+        f.info:SetText("|cff999999Click a slot to plan it, search, or see its alternatives.|r")
+    elseif self.tab == TAB_FARM then
         self.items = self:FarmItems()
-        f.heading:SetText("Still to farm for " .. QM.Plans:Active(self.key).name)
-        f.info:SetText(#self.items == 0 and "Nothing left to farm: you own every planned item." or "")
+        f.heading:SetText("Still to get for the plan \"" .. planName .. "\"")
+        f.info:SetText(#self.items == 0 and "Nothing left to get: you own every planned item." or "")
     else
         self.items = self:AltsItems()
         f.heading:SetText("Gear to pass between your characters")

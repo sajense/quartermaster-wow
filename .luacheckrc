@@ -18,6 +18,7 @@ files["addon/Quartermaster"] = {
     read_globals = {
         "ButtonFrameTemplate_HidePortrait",
         "C_AddOns",
+        "C_ClassColor",
         "C_Container",
         "C_EncounterJournal",
         "C_Item",
