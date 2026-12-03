@@ -924,9 +924,9 @@ end
 
 function W:DrawStats()
     local f = self.frame
-    local line, s = QM.Hit:Line(self.key)
+    local line, measured = QM.Hit:Line(self.key)
     f.hit.text:SetText(line)
-    if not s then f.hit.text:SetTextColor(0.6, 0.6, 0.6) else f.hit.text:SetTextColor(1, 1, 1) end
+    if not measured then f.hit.text:SetTextColor(0.6, 0.6, 0.6) else f.hit.text:SetTextColor(1, 1, 1) end
     self.statList = QM.Stats:Rows(self.key)
     for i, r in ipairs(f.statRows) do
         local s = self.statList[i + self.offset]
