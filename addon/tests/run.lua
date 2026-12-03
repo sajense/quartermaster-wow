@@ -421,6 +421,7 @@ tests["same ring picked for both slots needs two copies"] = function()
     wow.bags[0] = { [1] = { itemID = 103, isBound = true } }
     wow.fire("BAG_UPDATE_DELAYED")
     total, done = QM.Wishlist:Progress(QM.me)
+    assert(total == 2)
     assert(done == 2, "second copy in bags")
     assert(QM.Inventory:Count(QM.me, 103) == 2)
 end
