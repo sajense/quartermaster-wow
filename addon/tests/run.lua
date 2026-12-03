@@ -246,8 +246,8 @@ tests["tooltip says who wants it"] = function()
     QM.Wishlist:Add(QM.me, 101, nil, true)
     local lines = wow.tooltip(_G, 101)
     assert(#lines == 2, #lines)
-    has(table.concat(lines, "\n"), "Wanted by Huntress: Head, BiS")
-    has(table.concat(lines, "\n"), "Wanted by You: Head, alternative 1")
+    has(table.concat(lines, "\n"), "Planned by Huntress: Head")
+    has(table.concat(lines, "\n"), "Planned by You: Head, alternative 1")
     QM.db.settings.tooltipSelf = false
     assert(#wow.tooltip(_G, 101) == 1)
     QM.db.settings.tooltip = false
@@ -383,7 +383,7 @@ tests["slash commands run end to end"] = function()
     end)
     slash("add " .. wow.link(101))
     has(printed(), "Head: [Backwood Helm]")
-    has(printed(), "is your BiS")
+    has(printed(), "is planned")
     slash("backup 102 head")
     has(printed(), "is alternative 1")
     slash("add 103 ring2")
@@ -392,7 +392,7 @@ tests["slash commands run end to end"] = function()
     has(printed(), "can't add")
     slash("add 105")
     slash("list")
-    has(printed(), "of 3 BiS farmed")
+    has(printed(), "of 3 planned items owned")
     has(printed(), "in bags")
     slash("compare " .. wow.link(101))
     has(printed(), "+15 Agility")
@@ -428,7 +428,7 @@ tests["alts command lists a BoE for another character"] = function()
     QM.Wishlist:Add(QM.me, 105)
     relog(QM, { name = "Tank" }, function() wow.bags[0] = { [1] = { itemID = 105 } } end)
     slash("alts")
-    has(printed(), "→ Huntress (Back, BiS) by mail")
+    has(printed(), "→ Huntress (Back, planned) by mail")
     slash("list huntress")
     has(printed(), "on Tank")
 end
@@ -550,6 +550,12 @@ local function shownRows()
 end
 
 -- Type into the search box and let the debounce and journal finish.
+-- The item a slot of the character page shows (by its icon), or nil.
+local function slotItem(slotID)
+    local t = slotButton(slotID).icon.texture
+    return type(t) == "number" and t > 1000 and t - 1000 or nil
+end
+
 local function typeSearch(text)
     wow.named.QuartermasterSearch:SetText(text)
     wow.runTimers()
@@ -580,14 +586,15 @@ tests["window: slots show pick, status, backups and progress"] = function()
     QM.Wishlist:Add(QM.me, 103)
     slash("")
     local head = slotButton(1)
-    assert(head.name.text == "Backwood Helm")
-    assert(head.sub.text:find("equipped", 1, true))
+    assert(slotItem(1) == 101 and head.owned.shown, "planned, owned (equipped)")
     assert(head.badge.text == "+1")
-    assert(slotButton(15).sub.text:find("in bags", 1, true))
-    assert(slotButton(11).sub.text:find("needed", 1, true))
+    assert(slotButton(15).owned.shown, "in bags counts as owned")
+    assert(slotItem(11) == 103 and not slotButton(11).owned.shown, "needed")
     local legs = slotButton(7)
-    assert(legs.name.text == "Legs" and legs.icon.desaturated and legs.icon.texture:find("LegsSlot"))
-    assert(win().progress.text == "2 of 3 BiS farmed · 67%", win().progress.text)
+    assert(slotItem(7) == nil and legs.icon.desaturated and legs.icon.texture:find("LegsSlot"))
+    wow.runScript(slotButton(11), "OnEnter")
+    has(table.concat(wow.tip.lines, "\n"), "needed")
+    assert(win().progress.text == "2 of 3 planned items owned · 67%", win().progress.text)
     assert(math.abs(win().bar.value - 2 / 3) < 0.01)
 end
 
@@ -600,11 +607,11 @@ tests["window: selecting a slot shows pick and backups; click promotes, right-cl
     assert(win().heading.text == "Head")
     local rows = shownRows()
     assert(#rows == 2)
-    assert(rows[1].name.text == "Backwood Helm" and rows[1].sub.text:find("^BiS"))
+    assert(rows[1].name.text == "Backwood Helm" and rows[1].sub.text:find("^Planned"))
     assert(rows[2].sub.text:find("^Alternative 1"))
     wow.click(rows[2])                              -- make the backup the pick
     assert(QM.Wishlist:Get(QM.me, 1)[1] == 102)
-    assert(slotButton(1).name.text == "Old Cap", "slot redrawn")
+    assert(slotItem(1) == 102, "slot redrawn")
     wow.click(row(2), "RightButton")                -- remove Backwood Helm
     assert(#QM.Wishlist:Get(QM.me, 1) == 1)
     assert(#shownRows() == 1)
@@ -620,7 +627,7 @@ tests["window: slot info shows where to get it and stat changes"] = function()
     assert(info:find("Quest in Dire Maul", 1, true))
     assert(info:find("+15 Agility", 1, true), info)
     wow.click(slotButton(7))
-    assert(win().info.text:find("No BiS for this slot", 1, true))
+    assert(win().info.text:find("Nothing planned for this slot", 1, true))
 end
 
 tests["window: search fills the list; click adds the pick, right-click a backup"] = function()
@@ -639,7 +646,7 @@ tests["window: search fills the list; click adds the pick, right-click a backup"
     wow.click(row(1), "RightButton")
     assert(QM.Wishlist:Get(QM.me, 1)[2] == 101, "added as backup")
     typeSearch("")
-    assert(win().heading.text == "Head", "empty box goes back to the slot")
+    assert(win().heading.text == "Head", win().heading.text)
 end
 
 tests["window: 'this slot' filter, and results going to their own slot"] = function()
@@ -706,7 +713,7 @@ tests["window: character list switches to an alt, whose list can be edited"] = f
     wow.click(hunterRow)
     assert(not list.shown, "list closes")
     assert(win().who.text == "Huntress (60)")
-    assert(slotButton(1).name.text == "Backwood Helm")
+    assert(slotItem(1) == 101)
     wow.click(slotButton(1))
     wow.click(row(1), "RightButton")
     assert(#QM.Wishlist:Get("Huntress-Stormwind", 1) == 0, "edited the hunter's list from the tank")
@@ -722,7 +729,7 @@ tests["window: alts view lists BoE gear and redraws when bags change"] = functio
     assert(not row(1).shown)
     wow.bags[0] = { [1] = { itemID = 105 } }
     wow.fire("BAG_UPDATE_DELAYED")
-    assert(row(1).shown and row(1).sub.text:find("→ Huntress, Back (BiS) by mail", 1, true))
+    assert(row(1).shown and row(1).sub.text:find("→ Huntress, Back (planned) by mail", 1, true))
     wow.click(wow.named.QuartermasterFrameTab1)
     assert(win().heading.text == "Head")
 end
@@ -735,11 +742,11 @@ tests["window: hovering a slot shows the item, where to get it and wanted-by"] =
     wow.runScript(slotButton(1), "OnEnter")
     local text = table.concat(wow.tip.lines, "\n")
     assert(wow.tip.itemID == 101)
-    has(text, "Wanted by You: Head, BiS")
+    has(text, "Planned by You: Head")
     has(text, "Quest in Dire Maul")
     has(text, "+15 Agility")
     wow.runScript(slotButton(7), "OnEnter")
-    has(table.concat(wow.tip.lines, "\n"), "No BiS yet")
+    has(table.concat(wow.tip.lines, "\n"), "Nothing planned yet")
 end
 
 tests["window: scrolls long lists with the mouse wheel"] = function()
@@ -750,12 +757,16 @@ tests["window: scrolls long lists with the mouse wheel"] = function()
     end
     slash("")
     wow.click(slotButton(1))
-    assert(#shownRows() == 6, "six rows on the Slot tab")
+    assert(#shownRows() == 5, "five rows on the Slot tab")
+    assert(win().more.shown and win().more.text == "1-5 of 12", win().more.text)
     local first = row(1).item.itemID
     wow.runScript(win(), "OnMouseWheel", -1)
     assert(row(1).item.itemID ~= first)
     for _ = 1, 20 do wow.runScript(win(), "OnMouseWheel", -1) end
-    assert(row(6).item.itemID == 211, "stops at the end")
+    assert(row(5).item.itemID == 211, "stops at the end")
+    assert(not win().next:IsEnabled() and win().prev:IsEnabled())
+    wow.click(win().prev)
+    assert(win().more.text == "4-8 of 12", win().more.text)
     for id = 200, 211 do ITEMS[id] = nil end
 end
 
@@ -808,7 +819,7 @@ tests["plans: tooltips and BoE matching look at every plan"] = function()
     QM.Wishlist:Add(QM.me, 105)                    -- only in the second plan
     QM.Plans:SetActive(QM.me, 1)
     local lines = table.concat(wow.tooltip(_G, 105), "\n")
-    has(lines, "Wanted by You (Tank): Back, BiS")
+    has(lines, "Planned by You (Tank): Back")
     QM = relog(QM, { name = "Mule" }, function() wow.bags[0] = { [1] = { itemID = 105 } } end)
     local give = QM.Alts:GiveAway(QM.me)
     assert(#give == 1 and give[1].to == "Huntress-Stormwind")
@@ -869,7 +880,7 @@ tests["stats: item sets counted in the plan and worn now"] = function()
     ITEMS[130], ITEMS[131] = nil, nil
 end
 
-tests["farm: missing BiS grouped by where it drops, alts and unknown last"] = function()
+tests["farm: missing planned gear grouped by where it drops, alts and unknown last"] = function()
     local QM = boot()
     QM.db.drops[101] = { { instance = "Dire Maul", boss = "Tendris" } }
     QM.db.drops[103] = { { instance = "Dire Maul", boss = "Immol'thar" } }
@@ -902,7 +913,7 @@ tests["window: plan menu makes a plan from equipped gear and renames it"] = func
     wow.click(win().plan)
     wow.click(choiceRow("New plan from equipped gear"))
     assert(win().plan.text == "Current gear")
-    assert(slotButton(1).name.text == "Old Cap")
+    assert(slotItem(1) == 102)
     local box = wow.named.QuartermasterPlanName
     assert(box.shown and box:HasFocus(), "asks for a name")
     box:SetText("Today")
@@ -910,7 +921,7 @@ tests["window: plan menu makes a plan from equipped gear and renames it"] = func
     assert(win().plan.text == "Today" and not box.shown)
     wow.click(win().plan)
     wow.click(choiceRow("Main"))
-    assert(slotButton(1).name.text == "Backwood Helm")
+    assert(slotItem(1) == 101)
     wow.click(win().plan)
     wow.click(choiceRow("Delete this plan"))
     wow.click(choiceRow("Yes, delete Main"))
@@ -955,7 +966,8 @@ tests["window: slot note is saved per plan"] = function()
     note:SetText("Enchant Gloves - Greater Agility")
     wow.runScript(note, "OnEnterPressed")
     assert(QM.Plans:Note(QM.me, 10) == "Enchant Gloves - Greater Agility")
-    assert(slotButton(10).sub.text == "note")
+    wow.runScript(slotButton(10), "OnEnter")
+    has(table.concat(wow.tip.lines, "\n"), "Hands")
     wow.click(slotButton(1))
     assert(note.text == "")
     wow.click(slotButton(10))
@@ -1038,7 +1050,7 @@ tests["tooltips follow plan changes (who-wants cache)"] = function()
     QM.Plans:New(QM.me, "Second")
     QM.Wishlist:Add(QM.me, 102)
     QM.Wishlist:Add(QM.me, 101, nil, true)
-    has(table.concat(wow.tooltip(_G, 101), "\n"), "Head, BiS", "best rank wins")
+    has(table.concat(wow.tooltip(_G, 101), "\n"), "Head", "best rank wins")
     QM.Plans:Delete(QM.me, 1)
     has(table.concat(wow.tooltip(_G, 101), "\n"), "alternative 1")
     QM.Wishlist:Remove(QM.me, 101)
@@ -1128,11 +1140,11 @@ tests["window: hit line, menu and tooltip in the Stats tab"] = function()
     wow.click(wow.named.QuartermasterFrameTab2)
     local hit = wow.named.QuartermasterHit
     assert(hit.shown)
-    has(hit.text.text, "Ranged hit 5.0% now, 7.0% with this plan")
+    has(hit.text.text, "Ranged hit 5.0% → 7.0% planned")
     wow.click(hit)
     wow.click(choiceRow("Raid bosses: 8% (WoW Forever guides)"))
     assert(QM.Hit:TargetFor(QM.me) == 8)
-    has(hit.text.text, "1.0% short of 8.0%")
+    has(hit.text.text, "1.0% to go (target 8.0%)")
     wow.runScript(hit, "OnEnter")
     local tip = table.concat(wow.tip.lines, "\n")
     has(tip, "Hunter hit cap note for level 60.")
@@ -1140,7 +1152,7 @@ tests["window: hit line, menu and tooltip in the Stats tab"] = function()
     wow.click(wow.named.QuartermasterFrameTab1)
     assert(not hit.shown)
     slash("stats")
-    has(printed(), "Ranged hit 5.0% now")
+    has(printed(), "Ranged hit 5.0% →")
 end
 
 -- Character sheet stats (talents included) ---------------------------------------
@@ -1199,7 +1211,7 @@ tests["sheet: setting off shows item stats only, and hit from gear only"] = func
     assert(mode == "items" and rowByKey(rows, "ITEM_MOD_AGILITY_SHORT").now == 10)
     local s = QM.Hit:Summary(QM.me)
     assert(s.gearOnly and s.now == 2 and s.plan == 4, "no talents: 2% now, 4% with the plan")
-    has(QM.Hit:Line(QM.me), "Ranged hit from gear 2.0% now")
+    has(QM.Hit:Line(QM.me), "Ranged hit from gear 2.0% →")
     QM.Options:Set("includeTalents", true)
     assert(select(2, QM.Stats:Rows(QM.me)) == "sheet" and QM.Hit:Summary(QM.me).now == 5)
 end
@@ -1319,6 +1331,187 @@ tests["journal: waits for the search to start before reading it"] = function()
     assert(got and got[1].itemID == 101)
 end
 
+-- Sources: the Adventure Guide's loot tables, and what's seen in game -----------
+
+-- A small Adventure Guide: one tier, a dungeon with two bosses and a raid.
+local function fakeGuide(state)
+    local tiers = { { dungeons = { { id = 1, name = "Dire Maul", bosses = {
+        { id = 10, name = "Tendris", loot = { 101 } }, { id = 11, name = "Immol'thar", loot = { 105, 106 } } } } },
+        raids = { { id = 2, name = "Molten Core", bosses = { { id = 20, name = "Lucifron", loot = { 140 } } } } } } }
+    state.tier, state.filter, state.slot = 1, { 1, 0 }, 3
+    _G.EJ_GetNumTiers = function() return #tiers end
+    _G.EJ_SelectTier = function(t) state.tier = t end
+    _G.EJ_GetCurrentTier = function() return state.tier end
+    _G.EJ_GetLootFilter = function() return state.filter[1], state.filter[2] end
+    _G.EJ_SetLootFilter = function(c, sp) state.filter = { c, sp } end
+    _G.EJ_GetInstanceByIndex = function(i, raid)
+        local list = tiers[state.tier][raid and "raids" or "dungeons"]
+        local inst = list[i]
+        if inst then return inst.id, inst.name end
+    end
+    local function instance(id)
+        for _, t in ipairs(tiers) do
+            for _, k in ipairs({ "dungeons", "raids" }) do
+                for _, inst in ipairs(t[k]) do if inst.id == id then return inst end end
+            end
+        end
+    end
+    _G.EJ_SelectInstance = function(id) state.instance, state.boss = instance(id), nil end
+    _G.EJ_GetEncounterInfoByIndex = function(i, id)
+        local b = instance(id).bosses[i]
+        if b then return b.name, "", b.id end
+    end
+    _G.EJ_SelectEncounter = function(id)
+        for _, b in ipairs(state.instance.bosses) do if b.id == id then state.boss = b end end
+    end
+    _G.EJ_GetNumLoot = function() return state.boss and #state.boss.loot or 0 end
+    _G.EJ_GetEncounterInfo = function(id)
+        for _, t in ipairs(tiers) do
+            for _, k in ipairs({ "dungeons", "raids" }) do
+                for _, inst in ipairs(t[k]) do
+                    for _, b in ipairs(inst.bosses) do if b.id == id then return b.name end end
+                end
+            end
+        end
+    end
+    _G.C_EncounterJournal = {
+        GetLootInfoByIndex = function(i) return { itemID = state.boss.loot[i], encounterID = state.boss.id } end,
+        GetSlotFilter = function() return state.slot end,
+        SetSlotFilter = function(f) state.slot = f end,
+        ResetSlotFilter = function() state.slot = 0 end,
+    }
+end
+
+tests["sources: reads the Adventure Guide's loot tables once, and puts its filters back"] = function()
+    local state = {}
+    local QM = boot(nil, function() fakeGuide(state) end)
+    wow.runTimers()
+    assert(QM.Journal:WalkDone())
+    has(QM.Journal:WalkStatus(), "2 dungeons and raids, 4 drops read")
+    has(QM.Sources:Get(106)[1].text, "Immol'thar, Dire Maul")
+    has(QM.Sources:Get(140)[1].text, "Lucifron, Molten Core")
+    assert(state.filter[1] == 1 and state.slot == 3 and state.tier == 1, "the guide's filters are back")
+    -- Not again on the next login, until a game update.
+    state.instance = nil
+    boot(QM.db, function() fakeGuide(state) end)
+    wow.runTimers()
+    assert(state.instance == nil, "not read again")
+end
+
+tests["sources: waits while the Adventure Guide is open"] = function()
+    local state = {}
+    local QM = boot(nil, function() fakeGuide(state) wow.guideOpen = true end)
+    for _ = 1, 50 do local t = table.remove(wow.timers, 1) if t then t() end end
+    assert(not QM.Journal:WalkDone())
+    wow.guideOpen = false
+    wow.runTimers()
+    assert(QM.Journal:WalkDone())
+end
+
+tests["sources: says why when the guide is off in this game mode"] = function()
+    local QM = boot(nil, function()
+        fakeGuide({})
+        _G.GameRulesUtil = { EJIsDisabled = function() return true end }
+    end)
+    wow.runTimers()
+    has(QM.Journal:WalkStatus(), "turned off in this game mode")
+    _G.GameRulesUtil = nil
+end
+
+tests["sources: vendors, quest rewards and loot are learned as you play"] = function()
+    local QM = boot(nil, function()
+        _G.UnitName = function(unit)
+            if unit == "npc" or unit == "questnpc" then return "Quartermaster Lawson" end
+            if unit == "target" then return "Defias Pillager" end
+            return wow.player.name
+        end
+        _G.GetRealZoneText = function() return "Westfall" end
+        _G.GetMerchantNumItems = function() return 2 end
+        _G.GetMerchantItemID = function(i) return ({ 101, 999 })[i] end
+        _G.C_MerchantFrame = { GetItemInfo = function() return { price = 12500 } end }
+        _G.GetMoneyString = function(c) return c .. "c" end
+        _G.GetTitleText = function() return "The Defias Brotherhood" end
+        _G.GetNumQuestChoices = function() return 1 end
+        _G.GetNumQuestRewards = function() return 0 end
+        _G.GetQuestItemLink = function() return wow.link(105) end
+        _G.UnitExists = function() return true end
+        _G.UnitIsDead = function() return true end
+        _G.UnitIsPlayer = function() return false end
+        _G.GetNumLootItems = function() return 1 end
+        _G.GetLootSlotLink = function() return wow.link(140) end
+    end)
+    wow.fire("MERCHANT_SHOW")
+    wow.fire("QUEST_DETAIL")
+    wow.fire("QUEST_COMPLETE")             -- the same quest again: kept once
+    wow.fire("LOOT_OPENED")
+    has(QM.Sources:Get(101)[1].text, "Vendor: Quartermaster Lawson, 12500c, Westfall")
+    assert(QM.db.found[999] == nil, "not gear")
+    local quest = QM.Sources:Get(105)
+    assert(#quest == 1)
+    has(quest[1].text, "Quest: The Defias Brotherhood, from Quartermaster Lawson, Westfall")
+    has(QM.Sources:Get(140)[1].text, "Drop: Defias Pillager, Westfall")
+end
+
+-- Can this character use it? ----------------------------------------------------
+
+tests["usable: class armor and weapon types, the game's answer, and level"] = function()
+    local QM = boot(nil, function()
+        wow.player.class = "WARRIOR"
+        wow.items[160] = { name = "Robust Shortbow", equipLoc = "INVTYPE_RANGED", class = 2, subclass = 2 }
+        wow.items[161] = { name = "Apprentice Wand", equipLoc = "INVTYPE_RANGEDRIGHT", class = 2, subclass = 19 }
+        wow.items[162] = { name = "Hefty Gun", equipLoc = "INVTYPE_RANGEDRIGHT", class = 2, subclass = 3 }
+        wow.items[163] = { name = "Lionheart Helm", equipLoc = "INVTYPE_HEAD", class = 4, subclass = 4,
+            reqLevel = 65 }
+        _G.C_PlayerInfo = { CanUseItem = function(id) return id ~= 162 and id ~= 161 and id ~= 163 end }
+        _G.C_Item.GetItemSubClassInfo = function(_, sub) return ({ [3] = "Guns", [19] = "Wands" })[sub] end
+    end)
+    assert(QM.Usable:Check(QM.me, 160), "warriors use bows")
+    local ok, why = QM.Usable:Check(QM.me, 161)
+    assert(not ok and why == "Wands", "warriors can't use wands")
+    ok, why = QM.Usable:Check(QM.me, 162)
+    assert(not ok and why == "Guns: not learned yet", "the game says not yet")
+    assert(QM.Usable:Check(QM.me, 163) and QM.Usable:TooLow(QM.me, 163) == 65, "too low isn't can't-use")
+    -- In the window: red, last, and said why.
+    slash("")
+    wow.click(slotButton(18))
+    typeSearch("hefty")
+    local rows, seenUnusable = shownRows(), false
+    for _, r in ipairs(rows) do
+        if r.item.unusable then
+            seenUnusable = true
+            has(r.sub.text, "Can't use")
+        else
+            assert(not seenUnusable, "can't-use items go last")
+        end
+    end
+    assert(seenUnusable)
+    for id = 160, 163 do wow.items[id] = nil end
+    _G.C_PlayerInfo = nil
+end
+
+tests["window: the model wears the plan, or what's worn; not for alts"] = function()
+    local QM = boot(nil, function() wow.equipped[1] = 102 end)
+    QM.Wishlist:Add(QM.me, 101)
+    QM.Wishlist:Add(QM.me, 140, nil, true)
+    slash("")
+    local model = wow.named.QuartermasterModel
+    local tried = {}
+    model.TryOn = function(_, link, hand) tried[#tried + 1] = { link, hand } end
+    model.dressed = nil
+    QM.Window:Refresh()
+    assert(#tried == 1 and tried[1][1]:find("item:101", 1, true), "the planned item, not alternatives")
+    wow.click(wow.named.QuartermasterViewWorn)
+    assert(#tried == 1, "worn: nothing tried on")
+    QM.Window:Refresh()
+    assert(#tried == 1, "no re-dressing when nothing changed")
+    QM.Window:ShowChar("Huntress-Stormwind")
+    QM = relog(QM, { name = "Tank" })
+    slash("")
+    QM.Window:ShowChar("Huntress-Stormwind")
+    assert(not wow.named.QuartermasterModel.shown and wow.named.QuartermasterViewPlan.disabled,
+        "another character: no model")
+end
+
 -- WoW Forever consensus: caps, units, conversions, weapon, expertise ------------
 
 tests["targets follow the hit type: spells 4% / 17%, melee and ranged 5% / 8%"] = function()
@@ -1396,8 +1589,8 @@ tests["expertise: melee plans against the 6.5% dodge cap"] = function()
     wow.click(wow.named.QuartermasterFrameTab2)
     local line = wow.named.QuartermasterExpertise
     assert(line.shown)
-    has(line.text.text, "Expertise 2.0% now, 3.0% with this plan")
-    has(line.text.text, "3.5% short of 6.5% (dodge)")
+    has(line.text.text, "Expertise 2.0% → 3.0% planned")
+    has(line.text.text, "3.5% to go (dodge 6.5%)")
     QM.Hit:SetType(QM.me, "ranged")
     assert(QM.Hit:Expertise(QM.me) == nil and not line.shown)
 end
@@ -1410,7 +1603,7 @@ tests["relics and wands go in the ranged slot; slot names parse"] = function()
     assert(QM.Wishlist:Add(QM.me, 112, nil, true) == 18)
     assert(QM.Slots:Parse("libram") == 18 and QM.Slots:Parse("ranged") == 18 and QM.Slots:Parse("bow") == 18)
     slash("")
-    assert(slotButton(18).name.text == "Libram of Fervor")
+    assert(slotItem(18) == 111)
     assert(#QM.Slots.list == 17)
 end
 

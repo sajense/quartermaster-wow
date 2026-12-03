@@ -296,13 +296,13 @@ function M.install(G)
         GetItemInfoInstant = function(id)
             local it = M.items[id]
             if not it then return nil end
-            return id, "Armor", "Misc", it.equipLoc, 0, 4, 0
+            return id, "Armor", "Misc", it.equipLoc, 0, it.class or 4, it.subclass or 0
         end,
         GetItemInfo = function(id)
             if type(id) == "string" then id = tonumber(id:match("item:(%d+)")) end
             local it = id and M.items[id]
             if not it then return nil end
-            return it.name, M.link(id), it.quality or 3, 60, 55, "Armor", "Misc", 1, it.equipLoc,
+            return it.name, M.link(id), it.quality or 3, 60, it.reqLevel or 55, "Armor", "Misc", 1, it.equipLoc,
                 0, 0, 4, 0, it.bind or 2, 0, it.setID, false
         end,
         GetItemSetInfo = function(setID) return M.sets[setID] end,
@@ -354,15 +354,28 @@ function M.install(G)
     G.EJ_GetInstanceInfo = function(id) return M.journalNames.instances[id] end
     G.EJ_GetEncounterInfo = function(id) return M.journalNames.encounters[id] end
 
-    local tip = M.widget("GameTooltip", "GameTooltip")
-    function tip:SetOwner() M.tip = { lines = {} } end
-    function tip:SetText(t) M.tip.lines = { t } end
-    function tip:AddLine(t) table.insert(M.tip.lines, t) end
-    function tip:SetItemByID(id)
-        M.tip.itemID = id
-        for _, h in ipairs(M.tooltipHooks) do h.fn(tip, { id = id }) end
+    -- Tooltips (the game's and add-ons' own) all write to M.tip.
+    local function newTip(name)
+        local tip = M.widget("GameTooltip", name)
+        function tip:SetOwner() M.tip = { lines = {}, owner = name } end
+        function tip:SetText(t) M.tip.lines = { t } end
+        function tip:AddLine(t) table.insert(M.tip.lines, t) end
+        function tip:SetItemByID(id)
+            M.tip.itemID = id
+            for _, h in ipairs(M.tooltipHooks) do h.fn(tip, { id = id }) end
+        end
+        return tip
     end
-    G.GameTooltip = tip
+    G.CreateFrame = function(kind, name, parent)
+        if kind == "GameTooltip" then
+            local t = newTip(name)
+            if name then G[name] = t end
+            return t
+        end
+        return M.widget(kind, name, parent)
+    end
+    G.GameTooltip = newTip("GameTooltip")
+    G.GetCursorPosition = function() return 0, 0 end
     G.TooltipDataProcessor = {
         AddTooltipPostCall = function(kind, fn) table.insert(M.tooltipHooks, { kind = kind, fn = fn }) end,
     }

@@ -19,18 +19,21 @@ works with a gamepad in Forever's gamepad mode too.
 - **Top:** the character (any of yours, editable from any of them) and
   its plan. The plan menu makes a new plan from the gear you wear now, an
   empty one, or a copy to try changes on; rename or delete it there too.
-  The bar shows how much of the plan you've farmed.
-- **Left:** the 17 slots, laid out like the character sheet (Ranged
-  included), each with its BiS and whether you have it: equipped, in
-  bags, in bank, or on another character. Drop an item from your bags on
-  a slot to make it the BiS.
-- **Slot tab:** search (type a name, or shift-click an item into the box),
-  the slot's BiS and alternatives, where to get the BiS, what it changes
+  The bar shows how much of the planned gear you own.
+- **Left:** a character page: the 17 slots around your character like the
+  game's own (Ranged included), each showing the planned item, a check
+  when you own it, "+2" for alternatives, and a red tint when that
+  character can't use it. The character in the middle wears the plan
+  (or what you wear now: Plan / Worn; drag to turn it). Drop an item
+  from your bags on a slot to plan it.
+- **Slot tab:** search (type a name, or shift-click an item into the box;
+  gear the character can't use is marked and listed last), the slot's
+  planned item and alternatives, where to get it, what it changes
   against what you wear, its item set, and a note for the slot (the
   enchant, a reminder).
 - **Stats tab:** first your hit chance, now and with the plan, against a
-  target you choose ("Ranged hit 5.0% now, 7.0% with this plan · 1.0%
-  short of 8.0%"). Read from the game like the character sheet does, so
+  target you choose ("Ranged hit 5.0% → 7.0% planned · 1.0% to go
+  (target 8.0%)"). Read from the game like the character sheet does, so
   talents, race and buffs count; the tooltip splits gear from talents and
   shows Blizzard's hit cap note. Targets follow the attack type (spells
   4% / 17%, melee and ranged 5% / 8%, per the WoW Forever guides); melee
@@ -45,7 +48,7 @@ works with a gamepad in Forever's gamepad mode too.
   stats only.
   Click a stat to focus on it: focus stats stay on top. Item sets in the
   plan and worn now.
-- **Farm tab:** every BiS you don't have yet, grouped by where it comes
+- **Farm tab:** every planned item you don't have yet, grouped by where it comes
   from (dungeon, quest, vendor, profession), biggest groups first, and
   what's waiting on your other characters.
 - **Alts tab:** unbound gear you carry that another character wants, and
@@ -57,26 +60,32 @@ slots.
 
 ## Features
 
-- **Plans per character:** several named plans, each with a BiS plus
-  alternatives per slot, notes per slot and its own focus stats.
+- **Plans per character:** several named plans, each with a planned item
+  plus alternatives per slot, notes per slot and its own focus stats.
 - **Stats planner:** item stats now vs with the plan (Forever's unified
   Hit, Expertise and the rest, with the game's own names). Set bonuses,
   enchants, procs and situational bonuses aren't item stats, so they're
   listed or left to the tooltip instead.
-- **Progress** like the spreadsheet: "11 of 17 BiS farmed (65%)". A slot
-  counts when you own its BiS: equipped, in your bags or in your bank.
+- **Progress** like the spreadsheet: "11 of 17 planned items owned (65%)".
+  A slot counts when you own its planned item: equipped, in your bags or
+  in your bank.
 - **Search** by name, item link or ID. Boss drops come from the game's
   own Adventure Guide, so they match Forever's loot tables, with the boss
   and dungeon for each result. Other gear (quest rewards, vendor, crafted,
   world drops) comes from item names the add-on learns from the game in
   the background after you log in: the first time takes a few minutes and
   the window shows how far it is; then it's kept for the account.
-- **Where to get it:** boss drops learned from the Adventure Guide, a
-  bundled table for quests, vendors and crafting, and your own notes;
-  gathered into a farm list.
+- **Where to get it:** boss drops read from the Adventure Guide's loot
+  tables (once, in the background), and what you see as you play: a
+  vendor's gear, a quest's rewards, what you loot from a creature. Shared
+  by all your characters; plus your own notes. `/qm sources` shows what's
+  been learned. Gathered into a farm list.
+- **Can I use it?** For the character you're logged in as, the game says
+  (weapon skills not learned yet included); for others, the class's armor
+  and weapon types. Too low a level isn't "can't use": it shows the level.
 - **Alts and BoE gear:** every character's plans and gear are saved
   account-wide.
-  - Item tooltips say who wants it: "Wanted by Tank (Prot): Back, BiS".
+  - Item tooltips say who planned it: "Planned by Tank (Prot): Back".
   - Unbound gear another character wants, and how to send it (mail
     within the same ruleset and faction, otherwise the Warband bank).
 - **Share** a plan as text: `/qm export`, then `/qm import <text>` on
@@ -84,11 +93,12 @@ slots.
 
 ## Terms
 
-- **BiS (best in slot):** the best item for a slot for your goal (say,
-  *pre-raid BiS*: the best gear from dungeons, quests and crafting before
-  raiding). Each slot has one BiS; the rest are **alternatives**, in order,
-  for while you farm it.
-- **Farmed:** you own the BiS: equipped, in your bags or in your bank.
+- **Planned item:** the item you're aiming for in a slot. Often a *BiS*
+  (best in slot) from a guide, but a plan can be anything: levelling gear,
+  a fire resistance set, what drops in tonight's dungeon. The rest are
+  **alternatives**, in order, for while you farm it.
+- **Owned:** you have the planned item: equipped, in your bags or in your
+  bank.
 - **BoP (Bind on Pickup):** soulbound as soon as it's looted. Most boss
   drops and quest rewards. Can't be passed to another character.
 - **BoE (Bind on Equip):** tradeable until someone equips it, then
@@ -114,11 +124,12 @@ slots.
 | `/qm list [name]` | the active plan in chat (yours or another character's) |
 | `/qm plans` / `/qm plan <name or number>` | list or switch plans |
 | `/qm stats` | what the plan changes, stat by stat |
-| `/qm add <item> [slot]` | make it the BiS (shift-click an item to paste its link) |
+| `/qm add <item> [slot]` | plan it for its slot (shift-click an item to paste its link) |
 | `/qm alternative <item> [slot]` | add it as an alternative |
 | `/qm remove <item>` | |
 | `/qm search <name>` | find items, with where they drop |
 | `/qm where <item>` | where to get it |
+| `/qm sources` | what has been learned about where gear comes from |
 | `/qm note <item> <text>` | your own source note |
 | `/qm compare <item>` | stat changes vs what you wear |
 | `/qm alts` | BoE gear to pass on, and gear waiting on your alts |

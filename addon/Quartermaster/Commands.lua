@@ -21,11 +21,12 @@ local function showHelp()
     print("  /qm plans - your plans; /qm plan <name or number> - switch plan")
     print("  /qm stats - what your plan changes")
     print("  /qm options - settings; /qm talents on|off - include talents, race and buffs in stats")
-    print("  /qm add <item link or ID> [slot] - make it the BiS for that slot")
-    print("  /qm alternative <item link or ID> [slot] - add it as an alternative to the BiS")
+    print("  /qm add <item link or ID> [slot] - plan it for that slot")
+    print("  /qm alternative <item link or ID> [slot] - add it as an alternative")
     print("  /qm remove <item link or ID>")
     print("  /qm search <name> - find items (shift-click a result into /qm add)")
     print("  /qm where <item> - where to get it; /qm note <item> <text> - your own note")
+    print("  /qm sources - what's been learned about where gear comes from")
     print("  /qm compare <item> - stats vs what you wear")
     print("  /qm alts - BoE gear for your other characters, and gear waiting on them")
     print("  /qm export | import <text> - share a list")
@@ -51,7 +52,7 @@ commands.list = function(arg)
     local key = findChar(arg)
     if not key then QM:Print("no character called %s (log in on it once)", arg) return end
     local total, done, pct = QM.Wishlist:Progress(key)
-    QM:Print("%s: %d of %d BiS farmed (%d%%)", QM:ShortName(key), done, total, pct)
+    QM:Print("%s: %d of %d planned items owned (%d%%)", QM:ShortName(key), done, total, pct)
     for _, row in ipairs(QM.Wishlist:Rows(key)) do
         if row.pick then
             local backups = #row.items > 1 and string.format(" +%d alternative%s", #row.items - 1,
@@ -73,7 +74,7 @@ local function addItem(arg, asBackup)
     local slot, at = QM.Wishlist:Add(QM.me, itemID, slotID, asBackup)
     if not slot then QM:Print("can't add %s: %s", QM:ItemText(itemID), at) return end
     QM:Print("%s: %s %s", QM.Slots:Name(slot), QM:ItemText(itemID),
-        at == 1 and "is your BiS" or ("is alternative " .. (at - 1)))
+        at == 1 and "is planned" or ("is alternative " .. (at - 1)))
 end
 
 commands.add = function(arg) addItem(arg, false) end
@@ -118,12 +119,21 @@ commands.where = function(arg)
     if not itemID then QM:Print("usage: /qm where <item link or ID>") return end
     local lines = QM.Sources:Get(itemID)
     if #lines == 0 then
-        QM:Print("%s: no source known yet. /qm search its name to ask the Adventure Guide, "
-            .. "or /qm note it yourself", QM:ItemText(itemID))
+        QM:Print("%s: no source known yet. Sources are learned from the Adventure Guide and as you play "
+            .. "(vendors, quests, loot); /qm note it yourself meanwhile", QM:ItemText(itemID))
         return
     end
     QM:Print("%s:", QM:ItemText(itemID))
     for _, l in ipairs(lines) do print("  " .. l.text) end
+end
+
+commands.sources = function()
+    QM:Print(QM.Journal:WalkStatus())
+    local n, items = 0, 0
+    for _, list in pairs(QM.db.found) do n, items = n + #list, items + 1 end
+    print(string.format("  seen in game: %d sources for %d items (vendors, quest rewards, loot)", n, items))
+    local part, count = QM.Index:Progress()
+    print(string.format("  item names: %d known, %d%% looked through", count, math.floor(part * 100)))
 end
 
 commands.note = function(arg)
@@ -154,7 +164,7 @@ commands.alts = function()
     if #give == 0 and #waiting == 0 then QM:Print("nothing to pass between your characters") return end
     for _, g in ipairs(give) do
         QM:Print("%s → %s (%s, %s) by %s", QM:ItemText(g.itemID), QM:ShortName(g.to),
-            QM.Slots:Name(g.slotID), g.rank == 1 and "BiS" or "alternative", g.route)
+            QM.Slots:Name(g.slotID), g.rank == 1 and "planned" or "alternative", g.route)
     end
     for _, w in ipairs(waiting) do
         QM:Print("%s for your %s is %s", QM:ItemText(w.itemID), QM.Slots:Name(w.slotID),
@@ -229,7 +239,7 @@ function Quartermaster_OnCompartmentEnter(_, frame)
     GameTooltip:SetOwner(frame, "ANCHOR_LEFT")
     GameTooltip:SetText("Quartermaster")
     local total, done, pct = QM.Wishlist:Progress(QM.me)
-    GameTooltip:AddLine(string.format("%d of %d BiS farmed (%d%%)", done, total, pct), 1, 1, 1)
+    GameTooltip:AddLine(string.format("%d of %d planned items owned (%d%%)", done, total, pct), 1, 1, 1)
     GameTooltip:AddLine("Click: open or close", 0.7, 0.7, 0.7)
     GameTooltip:AddLine("Right-click: settings", 0.7, 0.7, 0.7)
     GameTooltip:Show()

@@ -1,4 +1,4 @@
--- Quartermaster: "Wanted by ..." lines on item tooltips.
+-- Quartermaster: "Planned by ..." lines on item tooltips.
 
 local _, QM = ...
 local Tooltip = QM:RegisterModule("Tooltip", {})
@@ -12,12 +12,12 @@ function Tooltip:Lines(itemID)
     for _, w in ipairs(QM.Wishlist:WhoWants(itemID)) do
         if w.key ~= QM.me or QM.db.settings.tooltipSelf then
             local who = w.key == QM.me and "You" or QM:ShortName(w.key)
-            local rank = w.rank == 1 and "BiS" or ("alternative " .. (w.rank - 1))
+            local rank = w.rank == 1 and "" or (", alternative " .. (w.rank - 1))
             local status = QM.Wishlist:Status(w.key, itemID)
             local have = (status == "equipped" or status == "bags" or status == "bank") and " (have it)" or ""
             -- Name the plan when the character has more than one.
             local plan = #QM.Plans:List(w.key) > 1 and (" (" .. w.plan .. ")") or ""
-            out[#out + 1] = string.format("Wanted by %s%s: %s, %s%s", who, plan, QM.Slots:Name(w.slotID), rank, have)
+            out[#out + 1] = string.format("Planned by %s%s: %s%s%s", who, plan, QM.Slots:Name(w.slotID), rank, have)
         end
     end
     return out
@@ -26,7 +26,9 @@ end
 function Tooltip:OnLogin()
     if not (TooltipDataProcessor and Enum and Enum.TooltipDataType) then return end
     TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
-        if tooltip ~= GameTooltip and tooltip ~= _G.ItemRefTooltip then return end
+        if tooltip ~= GameTooltip and tooltip ~= _G.ItemRefTooltip and tooltip ~= _G.QuartermasterTooltip then
+            return
+        end
         local ok, lines = pcall(self.Lines, self, data and data.id)
         if not ok or #lines == 0 then return end
         for _, text in ipairs(lines) do

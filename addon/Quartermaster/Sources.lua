@@ -3,6 +3,8 @@
 -- Three kinds of answer, most specific first:
 --   your own note (db.notes, e.g. carried over from a spreadsheet)
 --   boss drops learned from the Adventure Guide (db.drops, Journal.lua)
+--   what the add-on saw in game (db.found, Learn.lua): vendors, quest
+--     rewards, creature drops
 --   the bundled source table (Data/Sources.lua): quests, vendors, crafting
 --     QuartermasterSources[itemID] = { { "quest", "Quest name", "Giver", "Zone" },
 --                                      { "vendor", "NPC", "Cost", "Zone" },
@@ -45,8 +47,11 @@ function Sources:Get(itemID)
         end
     end
 
+    local entries = {}
+    for _, e in ipairs(QM.db.found and QM.db.found[itemID] or {}) do entries[#entries + 1] = e end
     local bundled = _G.QuartermasterSources and _G.QuartermasterSources[itemID]
-    for _, e in ipairs(bundled or {}) do
+    for _, e in ipairs(bundled or {}) do entries[#entries + 1] = e end
+    for _, e in ipairs(entries) do
         local f = FORMAT[e[1]]
         local l = f and f(e)
         if l and not seen[l.text] then
