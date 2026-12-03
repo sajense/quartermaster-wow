@@ -144,3 +144,7 @@ QM:On("PLAYER_LOGIN", function()
     c.faction = UnitFactionGroup("player")
     eachModule("OnLogin")
 end)
+
+QM:On("PLAYER_LEVEL_UP", function(_, level)
+    if QM.me then QM:Char().level = level end
+end)

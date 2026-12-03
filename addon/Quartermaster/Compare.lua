@@ -18,15 +18,27 @@ local function label(key)
     return (key:gsub("^ITEM_MOD_", ""):gsub("_SHORT$", ""):gsub("_", " "):lower())
 end
 
+-- Stats summed over several links (a two-hander replaces main + off hand).
+local function sum(links)
+    local total = {}
+    for _, link in ipairs(links) do
+        for k, v in pairs(stats(link)) do total[k] = (total[k] or 0) + v end
+    end
+    return total
+end
+
 -- { { key, label, delta }, ... } for stats that differ, biggest gain first.
+-- oldLink can be one link or a list of links.
 function Compare:Delta(newLink, oldLink)
-    local new, old = stats(newLink), stats(oldLink)
+    local new = stats(newLink)
+    local old = type(oldLink) == "table" and sum(oldLink) or stats(oldLink)
     local keys = {}
     for k in pairs(new) do keys[k] = true end
     for k in pairs(old) do keys[k] = true end
     local out = {}
     for k in pairs(keys) do
-        local d = (new[k] or 0) - (old[k] or 0)
+        -- Round away float noise (weapon DPS is fractional).
+        local d = math.floor(((new[k] or 0) - (old[k] or 0)) * 10 + 0.5) / 10
         if d ~= 0 then out[#out + 1] = { key = k, label = label(k), delta = d } end
     end
     table.sort(out, function(a, b)
@@ -36,16 +48,33 @@ function Compare:Delta(newLink, oldLink)
     return out
 end
 
--- Against what `key` wears in `slotID`; for rings, trinkets and one-handers
--- against each slot the item fits. { { slotID, equippedLink, delta }, ... }
+-- What `key` wears in a slot: live for the logged-in character (links can
+-- be missing when gear is scanned at login), saved for alts.
+local function worn(key, c, slotID)
+    if key == QM.me then
+        local link = GetInventoryItemLink("player", slotID)
+        if link then c.links[slotID] = link end
+    end
+    return c.links[slotID]
+end
+
+-- Against what `key` wears in the slots the item fits (both, for rings,
+-- trinkets and one-handers). A two-hander is compared with main hand and
+-- off hand together. { { slotID, equippedLink, delta }, ... }
 function Compare:ForChar(key, itemLink)
     local c = QM.db.chars[key]
     local id = QM.Search:ParseItem(itemLink)
     local out = {}
     if not c or not id then return out end
+    local _, _, _, equipLoc = C_Item.GetItemInfoInstant(id)
     for _, slotID in ipairs(QM.Slots:ForItem(id) or {}) do
-        local worn = c.links[slotID]
-        out[#out + 1] = { slotID = slotID, equippedLink = worn, delta = self:Delta(itemLink, worn) }
+        local old = worn(key, c, slotID)
+        local against = old
+        if equipLoc == "INVTYPE_2HWEAPON" then
+            local off = worn(key, c, 17)
+            if off then against = old and { old, off } or off end
+        end
+        out[#out + 1] = { slotID = slotID, equippedLink = old, delta = self:Delta(itemLink, against) }
     end
     return out
 end
@@ -56,7 +85,8 @@ function Compare:Format(delta, max)
     for i, d in ipairs(delta) do
         if max and i > max then break end
         local color = d.delta > 0 and "|cff20ff20+" or "|cffff4040"
-        parts[#parts + 1] = string.format("%s%s %s|r", color, tostring(d.delta), d.label)
+        local n = d.delta % 1 == 0 and string.format("%d", d.delta) or string.format("%.1f", d.delta)
+        parts[#parts + 1] = string.format("%s%s %s|r", color, n, d.label)
     end
     return table.concat(parts, ", ")
 end

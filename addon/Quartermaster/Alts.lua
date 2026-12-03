@@ -15,8 +15,16 @@ function Alts:Route(fromKey, toKey)
     return "account bank"
 end
 
+local function wantsItself(key, itemID)
+    for _, w in ipairs(QM.Wishlist:WhoWants(itemID)) do
+        if w.key == key then return true end
+    end
+    return false
+end
+
 -- Unbound gear `key` holds that another character wants and doesn't own:
--- { { itemID, to, slotID, rank, route }, ... }
+-- { { itemID, to, slotID, rank, route }, ... }. Gear the holder has on its
+-- own list is left out: it's theirs to wear.
 function Alts:GiveAway(key)
     local c = QM.db.chars[key]
     local out = {}
@@ -24,7 +32,7 @@ function Alts:GiveAway(key)
     local seen = {}
     for _, held in ipairs({ c.bags, c.bank }) do
         for itemID, h in pairs(held or {}) do
-            if (h.free or 0) > 0 and not seen[itemID] then
+            if (h.free or 0) > 0 and not seen[itemID] and not wantsItself(key, itemID) then
                 seen[itemID] = true
                 for _, w in ipairs(QM.Wishlist:WhoWants(itemID)) do
                     if w.key ~= key and not QM.Inventory:Where(w.key, itemID) then

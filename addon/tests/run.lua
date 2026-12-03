@@ -380,7 +380,7 @@ tests["slash commands run end to end"] = function()
     has(printed(), "no source known")
     slash("export")
     has(printed(), "QM1;")
-    slash("import QM1;2:104")
+    slash("import QM1;11:104")
     has(printed(), "imported 1 items")
     slash("remove 104")
     has(printed(), "removed")
@@ -408,6 +408,107 @@ tests["alts command lists a BoE for another character"] = function()
     has(printed(), "→ Huntress (Back, pick) by mail")
     slash("list huntress")
     has(printed(), "on Tank")
+end
+
+-- Bug sweep regressions ----------------------------------------------------
+
+tests["same ring picked for both slots needs two copies"] = function()
+    local QM = boot(nil, function() wow.equipped[11] = 103 end)
+    QM.Wishlist:Add(QM.me, 103, 11)
+    QM.Wishlist:Add(QM.me, 103, 12)
+    local total, done = QM.Wishlist:Progress(QM.me)
+    assert(total == 2 and done == 1, "one copy covers one slot")
+    wow.bags[0] = { [1] = { itemID = 103, isBound = true } }
+    wow.fire("BAG_UPDATE_DELAYED")
+    total, done = QM.Wishlist:Progress(QM.me)
+    assert(done == 2, "second copy in bags")
+    assert(QM.Inventory:Count(QM.me, 103) == 2)
+end
+
+tests["rows survive a character record without gear"] = function()
+    local QM = boot()
+    QM.db.chars["Old-Stormwind"] = { wish = { [1] = { 101 } } }
+    local rows = QM.Wishlist:Rows("Old-Stormwind")
+    assert(rows[1].pick == 101 and rows[1].equipped == nil)
+end
+
+tests["BoE the holder wants itself is not offered to alts"] = function()
+    local QM = boot()
+    QM.Wishlist:Add(QM.me, 105)
+    QM = relog(QM, { name = "Tank" }, function() wow.bags[0] = { [1] = { itemID = 105 } } end)
+    QM.Wishlist:Add(QM.me, 105)
+    assert(#QM.Alts:GiveAway(QM.me) == 0)
+end
+
+tests["journal drops are listed once per boss, not per difficulty"] = function()
+    local QM = boot()
+    wow.journal = {
+        { id = 105, instanceID = 1, encounterID = 10, difficultyID = 1 },
+        { id = 105, instanceID = 1, encounterID = 10, difficultyID = 2 },
+    }
+    wow.journalNames.instances[1] = "Stratholme"
+    wow.journalNames.encounters[10] = "Baron Rivendare"
+    local found
+    QM.Journal:Search("cape", function(r) found = r end)
+    wow.runTimers()
+    assert(#found == 1 and #found[1].drops == 1 and found[1].where == nil)
+end
+
+tests["search says why boss drops weren't searched"] = function()
+    local QM = boot()
+    wow.guideOpen = true
+    local note
+    QM.Search:Run("baron", nil, function(_, done, why) if done then note = why end end)
+    assert(note and note:find("close"))
+    slash("search baron")
+    has(printed(), "boss drops not searched: close the Adventure Guide")
+end
+
+tests["two-hander compares against main hand and off hand together"] = function()
+    -- Extra fixtures, removed at the end so other tests keep the usual set.
+    ITEMS[120] = { name = "Big Axe", equipLoc = "INVTYPE_2HWEAPON",
+                       stats = { ITEM_MOD_AGILITY_SHORT = 30, ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 50.3 } }
+    ITEMS[121] = { name = "Dagger", equipLoc = "INVTYPE_WEAPON",
+                       stats = { ITEM_MOD_AGILITY_SHORT = 10, ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 40.1 } }
+    ITEMS[122] = { name = "Shield", equipLoc = "INVTYPE_SHIELD", stats = { ITEM_MOD_AGILITY_SHORT = 12 } }
+    local QM = boot(nil, function() wow.equipped[16], wow.equipped[17] = 121, 122 end)
+    local res = QM.Compare:ForChar(QM.me, wow.link(120))
+    assert(#res == 1)
+    local byKey = {}
+    for _, d in ipairs(res[1].delta) do byKey[d.key] = d.delta end
+    assert(byKey.ITEM_MOD_AGILITY_SHORT == 8, "30 vs 10 + 12")
+    assert(byKey.ITEM_MOD_DAMAGE_PER_SECOND_SHORT == 10.2, "rounded, no float noise")
+    assert(QM.Compare:Format(res[1].delta):find("+10.2", 1, true))
+    assert(QM.Compare:Format(res[1].delta):find("+8 Agility", 1, true))
+    ITEMS[120], ITEMS[121], ITEMS[122] = nil, nil, nil
+end
+
+tests["compare reads your gear live when the saved link is missing"] = function()
+    local QM = boot()
+    wow.equipped[1] = 102           -- put on after login, no event seen
+    local res = QM.Compare:ForChar(QM.me, wow.link(101))
+    assert(res[1].equippedLink and res[1].equippedLink:find("Old Cap", 1, true))
+end
+
+tests["compare ignores text after the link"] = function()
+    boot(nil, function() wow.equipped[1] = 102 end)
+    slash("compare " .. wow.link(101) .. " please")
+    has(printed(), "+15 Agility")
+end
+
+tests["level is updated on level-up"] = function()
+    local QM = boot()
+    wow.fire("PLAYER_LEVEL_UP", 61)
+    assert(QM:Char().level == 61)
+end
+
+tests["import skips items in the wrong slot and repeats"] = function()
+    local QM = boot()
+    local n, skipped = QM.Share:Import(QM.me, "QM1;1:101,101,103;11:103;2:109")
+    assert(n == 2 and skipped == 3, n .. " " .. tostring(skipped))
+    assert(#QM.Wishlist:Get(QM.me, 1) == 1 and QM.Wishlist:Get(QM.me, 2)[1] == nil)
+    slash("import QM1;1:103")
+    has(printed(), "imported 0 items (1 skipped")
 end
 
 -- Run

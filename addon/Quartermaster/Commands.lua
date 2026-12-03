@@ -30,7 +30,7 @@ local function showHelp()
     print("  /qm add <item link or ID> [slot] - make it the pick for that slot")
     print("  /qm backup <item link or ID> [slot] - add it as a backup")
     print("  /qm remove <item link or ID>")
-    print("  /qm search <name> - find items (shift-click a result to add it)")
+    print("  /qm search <name> - find items (shift-click a result into /qm add)")
     print("  /qm where <item> - where to get it; /qm note <item> <text> - your own note")
     print("  /qm compare <item> - stats vs what you wear")
     print("  /qm alts - BoE gear for your other characters, and gear waiting on them")
@@ -93,7 +93,7 @@ end
 commands.search = function(arg)
     if not arg or #arg < 2 then QM:Print("usage: /qm search <name>") return end
     local shown = {}
-    QM.Search:Run(arg, nil, function(results, done)
+    QM.Search:Run(arg, nil, function(results, done, note)
         for _, r in ipairs(results) do
             if not shown[r.itemID] then
                 shown[r.itemID] = true
@@ -104,7 +104,9 @@ commands.search = function(arg)
                 print(string.format("  %s%s", r.link or QM:ItemText(r.itemID), where))
             end
         end
-        if done and next(shown) == nil then QM:Print("nothing found for %s", arg) end
+        if not done then return end
+        if next(shown) == nil then QM:Print("nothing found for %s", arg) end
+        if note and note ~= "replaced by a newer search" then QM:Print("(boss drops not searched: %s)", note) end
     end)
 end
 
@@ -133,7 +135,9 @@ end
 commands.compare = function(arg)
     local itemID = QM.Search:ParseItem(arg)
     if not itemID then QM:Print("usage: /qm compare <item link>") return end
-    local link = arg:match("|H.-|h.-|h") and arg or select(2, C_Item.GetItemInfo(itemID))
+    -- Just the link: text after it would break the stat lookup.
+    local link = arg:match("|c[^|]*|H.-|h.-|h|r") or arg:match("|H.-|h.-|h")
+        or select(2, C_Item.GetItemInfo(itemID))
     if not link then QM:Print("the game hasn't loaded that item yet, try again") return end
     for _, c in ipairs(QM.Compare:ForChar(QM.me, link)) do
         local text = #c.delta > 0 and QM.Compare:Format(c.delta) or "no stat change"
@@ -160,9 +164,10 @@ commands.export = function()
 end
 
 commands.import = function(arg)
-    local n, err = QM.Share:Import(QM.me, arg)
-    if not n then QM:Print("import failed: %s", err) return end
-    QM:Print("imported %d items", n)
+    local n, skipped = QM.Share:Import(QM.me, arg)
+    if not n then QM:Print("import failed: %s", skipped) return end
+    local extra = skipped > 0 and string.format(" (%d skipped: wrong slot or repeated)", skipped) or ""
+    QM:Print("imported %d items%s", n, extra)
 end
 
 function Quartermaster_OnCompartmentClick()

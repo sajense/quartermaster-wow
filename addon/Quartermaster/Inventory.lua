@@ -83,6 +83,21 @@ function Inventory:Where(key, itemID)
     return nil
 end
 
+-- How many copies a character owns: worn + bags + bank.
+function Inventory:Count(key, itemID)
+    local c = QM.db.chars[key]
+    if not c then return 0 end
+    local n = 0
+    for _, id in pairs(c.equipped or {}) do
+        if id == itemID then n = n + 1 end
+    end
+    for _, where in ipairs({ c.bags, c.bank }) do
+        local h = where and where[itemID]
+        if h then n = n + (h.n or 0) end
+    end
+    return n
+end
+
 -- Unbound copies a character holds (bags + bank), for passing to alts.
 function Inventory:Free(key, itemID)
     local c = QM.db.chars[key]

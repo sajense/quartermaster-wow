@@ -99,17 +99,28 @@ function Wishlist:Owned(key, itemID)
 end
 
 -- Slots in paper-doll order with the pick and its status, for display.
+-- When the same item is the pick for two slots (two of one ring), each
+-- slot needs its own copy: the second only counts as owned with two.
 function Wishlist:Rows(key)
-    local rows = {}
+    local rows, claimed = {}, {}
+    local c = QM.db.chars[key]
     for _, s in ipairs(QM.Slots.list) do
         local list = self:Get(key, s.id)
         local pick = list[1]
         local status, from
-        if pick then status, from = self:Status(key, pick) end
+        if pick then
+            status, from = self:Status(key, pick)
+            if OWNED[status] then
+                claimed[pick] = (claimed[pick] or 0) + 1
+                if QM.Inventory:Count(key, pick) < claimed[pick] then
+                    status, from = "missing", nil
+                end
+            end
+        end
         rows[#rows + 1] = {
             slotID = s.id, slot = s.key, items = list, pick = pick,
             status = status, from = from,
-            equipped = QM.db.chars[key] and QM.db.chars[key].equipped[s.id],
+            equipped = c and c.equipped and c.equipped[s.id],
         }
     end
     return rows

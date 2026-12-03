@@ -84,8 +84,9 @@ function Search:Local(text, opts)
     return out
 end
 
--- Full search. callback(results, done) runs once with the instant results
--- and again (done = true) when the journal answers. Results from the
+-- Full search. callback(results, done, note) runs once with the instant
+-- results and again (done = true) when the journal answers; `note` says
+-- why the journal couldn't be searched, if it couldn't. Results from the
 -- journal carry `drops`; items found both ways are merged.
 function Search:Run(text, opts, callback)
     opts = opts or {}
@@ -109,7 +110,7 @@ function Search:Run(text, opts, callback)
     for _, r in ipairs(self:Local(text, opts)) do add(r) end
     callback(results, false)
 
-    QM.Journal:Search(text, function(found)
+    QM.Journal:Search(text, function(found, why)
         for _, r in ipairs(found or {}) do
             local entry = self:Entry(r.itemID)
             if entry then
@@ -122,6 +123,6 @@ function Search:Run(text, opts, callback)
                 if fits and ok then add(r) end
             end
         end
-        callback(results, true)
+        callback(results, true, why)
     end)
 end

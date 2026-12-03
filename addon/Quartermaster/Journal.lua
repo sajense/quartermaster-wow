@@ -41,12 +41,18 @@ local function collect()
                 difficultyID = difficultyID,
             }
             if not seen[id] then
-                seen[id] = { itemID = id, link = link, drops = {} }
+                seen[id] = { itemID = id, link = link, drops = {}, where = {} }
                 out[#out + 1] = seen[id]
             end
-            table.insert(seen[id].drops, drop)
+            -- One result per difficulty: keep each boss once.
+            local where = tostring(drop.instance) .. "|" .. tostring(drop.boss)
+            if not seen[id].where[where] then
+                seen[id].where[where] = true
+                table.insert(seen[id].drops, drop)
+            end
         end
     end
+    for _, r in ipairs(out) do r.where = nil end
     return out
 end
 
