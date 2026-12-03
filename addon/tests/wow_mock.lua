@@ -109,7 +109,10 @@ function Methods:HasFocus() return M.focus == self end
 function Methods:SetTextColor(r, g, b) self.color = { r, g, b } end
 function Methods:SetPoint(...) self.points = self.points or {} table.insert(self.points, { ... }) end
 function Methods:ClearAllPoints() self.points = {} end
-function Methods:GetPoint() local p = (self.points or {})[1] if p then return unpack(p) end end
+function Methods:GetPoint()
+    local p = (self.points or {})[1]
+    if p then return p[1], p[2], p[3], p[4], p[5] end
+end
 function Methods:CreateTexture() return M.widget("Texture", nil, self) end
 function Methods:CreateFontString() return M.widget("FontString", nil, self) end
 function Methods:IsMouseOver() return false end
@@ -162,7 +165,6 @@ function M.install(G)
     G.GetServerTime = os.time
     G.wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
     G.CreateFrame = function(kind, name, parent) return M.widget(kind, name, parent) end
-    G.unpack = G.unpack or table.unpack
     G.UIParent = M.widget("Frame", "UIParent")
     G.UISpecialFrames = {}
     G.hooksecurefunc = function(t, name, fn)

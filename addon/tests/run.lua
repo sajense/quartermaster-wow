@@ -692,7 +692,7 @@ end
 tests["window: alts view lists BoE gear and redraws when bags change"] = function()
     local QM = boot()
     QM.Wishlist:Add(QM.me, 105)
-    QM = relog(QM, { name = "Tank" })
+    relog(QM, { name = "Tank" })
     slash("")
     local button = wow.named.QuartermasterAltsButton
     assert(button.text == "Gear between your characters")
