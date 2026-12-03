@@ -87,9 +87,9 @@ local tests = {}
 tests["loads with defaults, records the character and registers /qm"] = function()
     local QM = boot()
     assert(QM.me == "Huntress-Stormwind")
-    local c = QuartermasterDB.chars[QM.me]
+    local c = _G.QuartermasterDB.chars[QM.me]
     assert(c and c.class == "HUNTER" and c.faction == "Alliance")
-    assert(QuartermasterDB.settings.tooltip == true)
+    assert(_G.QuartermasterDB.settings.tooltip == true)
     assert(_G.SLASH_QUARTERMASTER2 == "/qm")
 end
 
@@ -354,7 +354,7 @@ tests["share: export and import round trip"] = function()
 end
 
 tests["slash commands run end to end"] = function()
-    local QM = boot(nil, function()
+    boot(nil, function()
         wow.equipped[1] = 102
         wow.bags[0] = { [1] = { itemID = 105 } }
     end)
