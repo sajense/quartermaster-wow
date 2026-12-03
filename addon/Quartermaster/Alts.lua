@@ -3,18 +3,17 @@
 local _, QM = ...
 local Alts = QM:RegisterModule("Alts", {})
 
-local function realmOf(key) return key:match("%-(.*)$") or "" end
-
 -- How an unbound item (BoE not yet equipped) can get from one character to
--- another: mail on the same realm and faction; otherwise only the Warband
--- bank, if the account has one (cross-realm mail only takes account-bound
--- items).
+-- another: mail within the same realm (Forever: ruleset) and faction;
+-- otherwise only the Warband bank, if the account has one (mail across
+-- realms only takes account-bound items).
 function Alts:Route(fromKey, toKey)
     local from, to = QM.db.chars[fromKey], QM.db.chars[toKey]
-    if from and to and realmOf(fromKey) == realmOf(toKey)
-        and (from.faction == nil or to.faction == nil or from.faction == to.faction) then
-        return "mail"
-    end
+    if not (from and to) then return "Warband bank" end
+    -- Same realm (on Forever: the same ruleset) and the same faction.
+    local sameRealm = from.realm == nil or to.realm == nil or from.realm == to.realm
+    local sameFaction = from.faction == nil or to.faction == nil or from.faction == to.faction
+    if sameRealm and sameFaction then return "mail" end
     return "Warband bank"
 end
 

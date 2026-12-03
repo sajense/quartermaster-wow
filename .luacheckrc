@@ -47,6 +47,7 @@ files["addon/Quartermaster"] = {
         "UISpecialFrames",
         "UnitClass",
         "UnitFactionGroup",
+        "UnitFullName",
         "UnitLevel",
         "UnitName",
         "wipe",

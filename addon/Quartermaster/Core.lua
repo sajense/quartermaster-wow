@@ -44,10 +44,22 @@ function QM:Print(msg, ...)
     print("|cffd4a017Quartermaster|r: " .. string.format(msg, ...))
 end
 
+-- The logged-in character's names. WoW Forever has no realms: every
+-- character has a first name and a surname, and UnitFullName returns the
+-- surname where other clients return the realm. Two of your characters can
+-- share a first name, so the key is "First-Surname". The realm name, if the
+-- client has one, is kept separately to tell whether mail can reach.
+function QM:PlayerNames()
+    local first, second = UnitFullName("player")
+    first = first or UnitName("player")
+    local realm = GetNormalizedRealmName and GetNormalizedRealmName() or nil
+    if second == "" then second = nil end
+    return first, second, realm
+end
+
 function QM:PlayerKey()
-    local name = UnitName("player")
-    local realm = GetNormalizedRealmName and GetNormalizedRealmName() or ""
-    return name .. "-" .. (realm or "")
+    local first, second, realm = self:PlayerNames()
+    return first .. "-" .. (second or realm or "")
 end
 
 -- The record for a character, created on first use.
@@ -72,13 +84,17 @@ function QM:OtherChars(key)
     return list
 end
 
--- "Name" for characters on your realm, "Name-Realm" otherwise.
+-- A character's first name, or "First Surname" when another of your
+-- characters has the same first name.
 function QM:ShortName(key)
-    local me = self.me or ""
-    local myRealm = me:match("%-(.*)$")
-    local name, realm = key:match("^(.-)%-(.*)$")
-    if name and realm == myRealm then return name end
-    return key
+    local first, rest = key:match("^(.-)%-(.*)$")
+    if not first then return key end
+    for other in pairs(self.db and self.db.chars or {}) do
+        if other ~= key and other:match("^(.-)%-") == first then
+            return rest ~= "" and (first .. " " .. rest) or first
+        end
+    end
+    return first
 end
 
 -- Simple module registry: each module may define OnLoad / OnLogin.
@@ -138,6 +154,7 @@ end)
 QM:On("PLAYER_LOGIN", function()
     QM.me = QM:PlayerKey()
     local c = QM:Char(QM.me)
+    c.name, c.surname, c.realm = QM:PlayerNames()
     local _, classFile = UnitClass("player")
     c.class = classFile
     c.level = UnitLevel("player")

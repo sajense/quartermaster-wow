@@ -31,6 +31,8 @@ local ITEMS = {
     [108] = { name = "Blackhand's Breadth", equipLoc = "INVTYPE_TRINKET", quality = 3 },
     [109] = { name = "Linen Cloth", equipLoc = "" },
     [110] = { name = "Black Baron's Belt", equipLoc = "INVTYPE_WAIST", quality = 2 },
+    [111] = { name = "Libram of Fervor", equipLoc = "INVTYPE_RELIC", quality = 3 },
+    [112] = { name = "Skul's Ghastly Touch", equipLoc = "INVTYPE_RANGEDRIGHT", quality = 3 },
 }
 
 -- Bundled index entries: { name, inventoryType, quality, itemLevel, requiredLevel, classMask }
@@ -105,13 +107,13 @@ tests["add makes a pick, backup goes after, re-adding promotes"] = function()
     assert(#W:Get(QM.me, 1) == 2, "no duplicates")
 end
 
-tests["rings fill both finger slots, robes go in chest, bows in main hand"] = function()
+tests["rings fill both finger slots, robes go in chest, bows in the ranged slot"] = function()
     local QM = boot()
     local W = QM.Wishlist
     assert(W:Add(QM.me, 103) == 11)
     assert(W:Add(QM.me, 104) == 12, "second ring goes to the free finger slot")
     assert(W:Add(QM.me, 106) == 5)
-    assert(W:Add(QM.me, 107) == 16)
+    assert(W:Add(QM.me, 107) == 18, "Forever keeps the Classic ranged slot")
     assert(W:Add(QM.me, 108, 14) == 14, "explicit slot")
 end
 
@@ -745,6 +747,44 @@ tests["window: remembers where it was dragged"] = function()
     wow.runScript(win(), "OnDragStop")
     local p = QM.db.window.point
     assert(p[1] == "TOPLEFT" and p[4] == 100 and p[5] == -50)
+end
+
+-- Forever specifics -----------------------------------------------------------
+
+tests["relics and wands go in the ranged slot; slot names parse"] = function()
+    local QM = boot()
+    assert(QM.Wishlist:Add(QM.me, 111) == 18)
+    assert(QM.Wishlist:Add(QM.me, 112, nil, true) == 18)
+    assert(QM.Slots:Parse("libram") == 18 and QM.Slots:Parse("ranged") == 18 and QM.Slots:Parse("bow") == 18)
+    slash("")
+    assert(slotButton(18).name.text == "Libram of Fervor")
+    assert(#QM.Slots.list == 17)
+end
+
+tests["characters with the same first name are kept apart by surname"] = function()
+    local QM = boot()
+    assert(QM.me == "Huntress-Stormwind")
+    local c = QM:Char()
+    assert(c.name == "Huntress" and c.surname == "Stormwind" and c.realm == "Normal")
+    QM.Wishlist:Add(QM.me, 101)
+    QM = relog(QM, { surname = "Ironwood", class = "ROGUE" })
+    assert(QM.me == "Huntress-Ironwood", QM.me)
+    assert(#QM.Wishlist:Get(QM.me, 1) == 0, "not the other Huntress's list")
+    assert(QM.Wishlist:Get("Huntress-Stormwind", 1)[1] == 101)
+    assert(QM:ShortName("Huntress-Stormwind") == "Huntress Stormwind", "surname shown when first names clash")
+    QM = relog(QM, { name = "Tank", surname = "Stone" })
+    assert(QM:ShortName("Tank-Stone") == "Tank")
+end
+
+tests["mail only within the same ruleset and faction"] = function()
+    local QM = boot()
+    QM.db.chars["A-One"] = { realm = "Normal", faction = "Alliance", wish = {} }
+    QM.db.chars["B-Two"] = { realm = "Normal", faction = "Alliance", wish = {} }
+    QM.db.chars["C-Three"] = { realm = "PvP", faction = "Alliance", wish = {} }
+    QM.db.chars["D-Four"] = { realm = "Normal", faction = "Horde", wish = {} }
+    assert(QM.Alts:Route("A-One", "B-Two") == "mail")
+    assert(QM.Alts:Route("A-One", "C-Three") == "Warband bank", "another ruleset")
+    assert(QM.Alts:Route("A-One", "D-Four") == "Warband bank", "another faction")
 end
 
 -- Run

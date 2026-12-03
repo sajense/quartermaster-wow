@@ -15,7 +15,9 @@ function M.reset()
     M.events = {}           -- frames listening, by event
     M.timers = {}
     M.printed = {}
-    M.player = { name = "Huntress", realm = "Stormwind", class = "HUNTER", level = 60, faction = "Alliance" }
+    -- Forever: first name + surname (UnitFullName's second value), no realms.
+    M.player = { name = "Huntress", surname = "Stormwind", realm = "Normal", class = "HUNTER", level = 60,
+        faction = "Alliance" }
     M.items = {}
     M.bags = {}
     M.equipped = {}
@@ -187,6 +189,7 @@ function M.install(G)
     G.C_AddOns = { GetAddOnMetadata = function() return "test" end }
     G.UnitName = function() return M.player.name end
     G.GetNormalizedRealmName = function() return M.player.realm end
+    G.UnitFullName = function() return M.player.name, M.player.surname end
     G.UnitClass = function() return M.player.class, M.player.class end
     G.UnitLevel = function() return M.player.level end
     G.UnitFactionGroup = function() return M.player.faction end

@@ -1,8 +1,9 @@
 -- Quartermaster: equipment slots and which items go in them.
 --
--- The 16 gear slots, in paper-doll order. Shirt (4) and tabard (19) are left
--- out; the modern client has no separate ranged slot, bows and guns go in
--- the main hand.
+-- The 17 gear slots, in paper-doll order. Shirt (4), tabard (19) and ammo
+-- (0) are left out. Forever's character sheet keeps the Classic ranged slot
+-- (18): bows, guns, crossbows, wands, thrown weapons, and the relics
+-- (librams, idols, totems) of classes that can't use those.
 
 local _, QM = ...
 local Slots = QM:RegisterModule("Slots", {})
@@ -24,6 +25,7 @@ Slots.list = {
     { id = 14, key = "Trinket 2" },
     { id = 16, key = "Main Hand" },
     { id = 17, key = "Off Hand" },
+    { id = 18, key = "Ranged" },
 }
 
 Slots.byID = {}
@@ -50,9 +52,10 @@ local FOR_EQUIP_LOC = {
     INVTYPE_WEAPON = { 16, 17 },
     INVTYPE_2HWEAPON = { 16 },
     INVTYPE_WEAPONMAINHAND = { 16 },
-    INVTYPE_RANGED = { 16 },
-    INVTYPE_RANGEDRIGHT = { 16 },
-    INVTYPE_THROWN = { 16 },
+    INVTYPE_RANGED = { 18 },
+    INVTYPE_RANGEDRIGHT = { 18 },
+    INVTYPE_THROWN = { 18 },
+    INVTYPE_RELIC = { 18 },
     INVTYPE_WEAPONOFFHAND = { 17 },
     INVTYPE_SHIELD = { 17 },
     INVTYPE_HOLDABLE = { 17 },
@@ -67,7 +70,7 @@ Slots.invTypeToEquipLoc = {
     [14] = "INVTYPE_SHIELD", [15] = "INVTYPE_RANGED", [16] = "INVTYPE_CLOAK",
     [17] = "INVTYPE_2HWEAPON", [20] = "INVTYPE_ROBE", [21] = "INVTYPE_WEAPONMAINHAND",
     [22] = "INVTYPE_WEAPONOFFHAND", [23] = "INVTYPE_HOLDABLE", [25] = "INVTYPE_THROWN",
-    [26] = "INVTYPE_RANGEDRIGHT",
+    [26] = "INVTYPE_RANGEDRIGHT", [28] = "INVTYPE_RELIC",
 }
 
 function Slots:ForEquipLoc(equipLoc)
@@ -87,6 +90,8 @@ local ALIASES = {
     belt = 6, boots = 8, ring = 11, ring1 = 11, ring2 = 12, finger1 = 11, finger2 = 12,
     trinket = 13, trinket1 = 13, trinket2 = 14, mh = 16, mainhand = 16, weapon = 16,
     oh = 17, offhand = 17, shield = 17,
+    bow = 18, gun = 18, crossbow = 18, wand = 18, thrown = 18,
+    relic = 18, libram = 18, idol = 18, totem = 18,
 }
 function Slots:Parse(text)
     if not text or text == "" then return nil end

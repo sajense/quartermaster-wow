@@ -9,7 +9,8 @@
 --   |  Chest       Finger 1   |  where to get it / stat changes     |
 --   |  Wrist       Finger 2   |                                     |
 --   |  Main Hand   Trinket 1  |                                     |
---   |  Off Hand    Trinket 2  |              [BoE for alts (2)]     |
+--   |  Off Hand    Trinket 2  |                                     |
+--   |  Ranged                 |              [BoE for alts (2)]     |
 --   +---------------------------------------------------------------+
 --
 -- Slots: click to select (the right side follows), drop an item on one to
@@ -27,8 +28,8 @@
 local _, QM = ...
 local W = QM:RegisterModule("Window", {})
 
-local WIDTH, HEIGHT = 700, 480
-local SLOT_W, SLOT_H, SLOT_GAP = 200, 42, 4
+local WIDTH, HEIGHT = 700, 500
+local SLOT_W, SLOT_H, SLOT_GAP = 200, 40, 3
 local LEFT_X, SLOTS_Y = 16, -76
 local RIGHT_X = LEFT_X + 2 * SLOT_W + 24
 local RIGHT_W = WIDTH - RIGHT_X - 16
@@ -37,7 +38,7 @@ local LIST_Y = -60
 
 -- Paper-doll order: left column, then right column.
 W.COLUMNS = {
-    { 1, 2, 3, 15, 5, 9, 16, 17 },
+    { 1, 2, 3, 15, 5, 9, 16, 17, 18 },
     { 10, 6, 7, 8, 11, 12, 13, 14 },
 }
 
@@ -46,7 +47,7 @@ local SLOT_NAMES = {
     [1] = "HeadSlot", [2] = "NeckSlot", [3] = "ShoulderSlot", [15] = "BackSlot", [5] = "ChestSlot",
     [9] = "WristSlot", [10] = "HandsSlot", [6] = "WaistSlot", [7] = "LegsSlot", [8] = "FeetSlot",
     [11] = "Finger0Slot", [12] = "Finger1Slot", [13] = "Trinket0Slot", [14] = "Trinket1Slot",
-    [16] = "MainHandSlot", [17] = "SecondaryHandSlot",
+    [16] = "MainHandSlot", [17] = "SecondaryHandSlot", [18] = "RangedSlot",
 }
 
 local function emptyIcon(slotID)
@@ -588,7 +589,7 @@ function W:Refresh()
         self.items = self:AltsItems()
         f.heading:SetText("Gear to pass between characters")
         f.info:SetText(#self.items == 0 and "Nothing to pass on: no unbound (BoE) gear that another character wants."
-            or "Unbound gear only (BoE not yet equipped). Mail works on the same realm and faction; "
+            or "Unbound gear only (BoE not yet equipped). Mail works within the same ruleset and faction; "
                 .. "otherwise only the Warband bank, if your account has one.")
     else
         self.items = self:SlotItems()

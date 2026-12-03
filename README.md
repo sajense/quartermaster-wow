@@ -16,7 +16,7 @@ updates itself.
 
 `/qm` or the minimap add-on button opens it.
 
-- **Left:** your 16 slots, laid out like the character sheet, each with its
+- **Left:** your 17 slots (Ranged included), laid out like the character sheet, each with its
   BiS and whether you have it (equipped, in bags, in bank, on an alt). The bar
   on top is your progress. Drop an item from your bags on a slot to make it
   the BiS.
@@ -36,9 +36,9 @@ Works with a gamepad in Forever's gamepad mode.
 ## Features
 
 - **Wishlist per slot,** for every character: one BiS plus alternatives in
-  order, for the 16 gear slots. Rings, trinkets and one-handers fill the
+  order, for the 17 gear slots (Forever keeps the ranged slot). Rings, trinkets and one-handers fill the
   free slot on their own.
-- **Progress** like the spreadsheet: "11 of 16 slots done (69%)". A slot
+- **Progress** like the spreadsheet: "11 of 17 BiS farmed (65%)". A slot
   counts when you own its BiS: equipped, in your bags or in your bank.
 - **Search** by name, item link or ID. Boss drops come from the game's
   own Adventure Guide, so they match Forever's loot tables, with the boss
@@ -52,7 +52,7 @@ Works with a gamepad in Forever's gamepad mode.
   - Item tooltips say who wants it: "Wanted by Tank: Back, BiS".
   - `/qm alts` lists unbound gear in your bags or bank that another of your
     characters wants and doesn't own yet, and how to send it (mail on the
-    same realm and faction, otherwise the Warband bank).
+    same ruleset and faction, otherwise the Warband bank).
   - A wishlist item sitting unbound on an alt or in the Warband bank shows
     as "on Tank".
 - **Share** a list as text: `/qm export`, then `/qm import <text>` on
@@ -72,6 +72,9 @@ Works with a gamepad in Forever's gamepad mode.
   items Quartermaster can send to your other characters.
 - **Soulbound:** bound to one character for good. Quartermaster reads the
   game's own "bound" flag, so it never suggests passing on a soulbound item.
+- **Ruleset:** Forever has no realms; each character picks a ruleset
+  (Normal, PvP, Roleplaying). Mail between your characters needs the same
+  ruleset and faction.
 - **Warband bank:** account-wide bank on the modern client, which takes any
   item that isn't soulbound. Blizzard has said it's considering it for
   Forever; Quartermaster uses it if it's there.
@@ -92,7 +95,7 @@ Works with a gamepad in Forever's gamepad mode.
 | `/qm alts` | BoE gear to pass on, and gear waiting on your alts |
 | `/qm export` / `/qm import <text>` | share a list |
 
-Slots can be named: `head`, `back`, `ring2`, `trinket1`, `mh`, `oh`, ...
+Slots can be named: `head`, `back`, `ring2`, `trinket1`, `mh`, `oh`, `ranged`, `libram`, ...
 
 ## Install
 

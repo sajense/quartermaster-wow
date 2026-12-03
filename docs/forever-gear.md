@@ -1,0 +1,124 @@
+# How gear works in WoW Forever
+
+Notes for Quartermaster's design, December 2026 (Forever 1.60.1, launched
+November 2026). Sources at the end; most are Icy Veins' Forever section.
+
+## The game
+
+- Classic's world (levels 1-60, the nine original classes, Classic dungeons
+  and raids) on the modern (Midnight) client, with large reworks. Not a
+  Classic Era client: the UI and add-on API are the modern ones.
+- **No realms.** You pick a *ruleset* per character: Normal, PvP or
+  Roleplaying (Hardcore later). Grouping is only within a ruleset; a
+  character can't change ruleset.
+- **Names have a surname.** Characters are "First Surname"; first names
+  can repeat on one account. The API returns the surname where other
+  clients return the realm (`UnitFullName`, `UnitName`).
+- **Account-wide:** Legacy Points (account-wide talent-like perks earned
+  by challenges), collections, transmog. A Warband (account) bank is
+  *being considered*, not confirmed.
+- **Mail** between your own characters: same region, faction and ruleset.
+  Instant, 30 copper per attachment. A beta bug blocked mail between
+  characters with the same first name.
+
+## Classes
+
+All nine classes are reworked with new talents and stronger spec
+identities (Eclipse for Balance, Mutilate for Assassination, Lava Burst,
+Penance, Survival as a real melee spec, and more). New race combinations
+(Human Hunter, Undead/Human/Dwarf Paladin, Orc Mage, Troll Warlock, ...)
+and a new race, the Skyborne, open to both factions. So gear wants are
+per class *and* spec: one class can want different items per spec.
+
+## Stats
+
+- **Hit is one stat** for melee, ranged and spells (Classic had separate
+  ones); **Crit** likewise. Matters most to hybrids (Retribution,
+  Enhancement).
+- **Expertise** is new: reduces the chance to be dodged or parried.
+- **Weapon skill** still exists but items give far less of it (Edgemaster's
+  Handguards: +7 in Classic, +1 in Forever); weapon-skill racials are
+  gone or turned into crit.
+- **Bonus healing also gives bonus damage** (one third of the healing
+  value), so healer gear works for questing.
+- Caster weapons gain spell damage and healing.
+- **Situational stats:** bonuses that only apply in certain zones or
+  against certain creature types (Undead, Worgen, Swine, forest areas).
+- Primary stats as in Classic: Agility gives attack power, crit and dodge
+  for agility users; Stamina is health. Icy Veins' leveling guides rank
+  weapon damage first for melee, then hit/expertise, then the main stat.
+
+## Items and where they come from
+
+- **Itemization reworked:** every dungeon drop reviewed, familiar items
+  kept, weak ones improved, hundreds of new items. Unique dungeon boss
+  items are blue (rare); bosses drop a guaranteed blue. Some dungeon quest
+  rewards were lowered from rare to uncommon during beta.
+- **Hidden items:** about 40% of items (12,500+) shipped without stats and
+  are revealed to everyone when someone first finds one. Tier 1/2 sets and
+  many later dungeon and raid items started hidden.
+- **Profession gear is strong** at every level: Leatherworking + Skinning
+  and Tailoring + Enchanting are recommended for many specs; crafted
+  pieces such as Devilsaur are BoE.
+- **Set bonuses** improved (dungeon sets get real bonuses; Dungeon Set 2 /
+  Tier 0.5 questline exists). **World epics** and **rare-spawn drops**
+  reworked and expanded.
+- **Sunken Temple class quests** (from level 50) give three rare items
+  per class.
+- **Pre-raid BiS lists** (Icy Veins, per spec) mix dungeon drops, Tier 0.5
+  questline pieces, crafted items, reputation rewards, vendors (Pix
+  Xizzix for Tarnished Undermine Reals) and enchants per slot. They
+  differ from Classic lists: e.g. Marksmanship Hunter's Forever list has
+  Black Dragonscale Helm, Mark of Fordring, Darkspear Epaulets (Darkspear
+  Raiders exalted) and Heart of Wyrmthalak.
+- **Slots:** Forever's character sheet keeps Classic's ranged slot (bows,
+  guns, crossbows, wands, thrown, and relics: librams, idols, totems) and
+  an ammo slot.
+- **Binding:** BoP (most boss drops and quest rewards), BoE (crafted gear,
+  world drops, some trash drops), soulbound once equipped. Only unbound
+  items move between characters.
+
+## What this means for Quartermaster
+
+Done:
+- Ranged slot (18) with relics; 17 slots.
+- Characters keyed by first name + surname, not realm; names shown with
+  the surname when two share a first name.
+- Mail only within the same ruleset and faction; otherwise the Warband
+  bank, if it comes.
+- Stat comparison uses the game's own stat names, so unified Hit,
+  Expertise and Forever's new stats show as the game labels them.
+
+Worth doing:
+- **Per spec lists**, not just per character (a Feral druid's tank and cat
+  lists differ).
+- **Enchant per slot** on a wishlist entry, since BiS lists pair items
+  with enchants.
+- **Set bonuses:** a plain stat comparison misses them (Devilsaur 2-piece,
+  dungeon sets); show set membership on the slot.
+- **Situational stats** aren't in `C_Item.GetItemStats`; the tooltip shows
+  them, so keep the full item tooltip on hover.
+- **Hidden items:** an item nobody has found yet may have no name or stats
+  in the client. Show "Item 12345" and redraw when the game learns it
+  (`GET_ITEM_INFO_RECEIVED`, already handled). The bundled index can only
+  hold what the game data exposes.
+- **Don't trust Classic data:** loot tables, rarities and stats changed.
+  The Adventure Guide search (live) is the right source for drops; an
+  imported Classic-era sheet may be out of date.
+
+## Sources
+
+- [Choosing your class](https://www.icy-veins.com/wow-forever/choosing-your-main)
+- [Itemization rework](https://www.icy-veins.com/wow-forever/news/wow-forever-is-completely-reworking-classic-itemization/)
+- [Hidden items](https://www.icy-veins.com/wow-forever/news/wow-forever-hid-over-12500-items-from-dataminers-heres-whats-still-secret/)
+- [Rulesets replace realms](https://www.icy-veins.com/wow-forever/news/rulesets-replace-realms-in-wow-forever-heres-how-it-works/)
+- [Legacy system](https://www.icy-veins.com/wow-forever/legacy-system)
+- [Account-wide banks could be coming](https://www.icy-veins.com/wow-forever/news/account-wide-banks-could-be-coming-to-wow-forever/)
+- [Professions](https://www.icy-veins.com/wow-forever/professions-overview)
+- [Combat Rogue leveling (stats)](https://www.icy-veins.com/wow-forever/combat-rogue-leveling)
+- [Marksmanship Hunter gear](https://www.icy-veins.com/wow-forever/marksmanship-hunter-ranged-dps-pve-gear-best-in-slot)
+- [Beta update notes, October 8](https://www.icy-veins.com/wow-forever/news/class-and-item-tuning-many-fixes-new-dungeon-xp-buffs-wow-forever-beta-update-notes-october-8th/)
+- [Weapon skill in Forever (Warcraft Tavern)](https://www.warcrafttavern.com/forever/news/weapon-skills-in-world-of-warcraft-forever/)
+- [Bank alt and mail (guided.news)](https://guided.news/en/guides/wow-forever-bank-alt-mail-auction-house-best-city/)
+- Forever's UI source (`forever` branch of Gethe/wow-ui-source): ranged and
+  ammo slots in `PaperDollFrame.xml`, surnames in `NameUtil.lua`.
