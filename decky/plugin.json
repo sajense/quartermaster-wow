@@ -1,0 +1,14 @@
+{
+  "name": "Quartermaster",
+  "author": "sajense",
+  "flags": [],
+  "api_version": 1,
+  "publish": {
+    "tags": [
+      "world-of-warcraft",
+      "addons"
+    ],
+    "description": "Installs and auto-updates the Quartermaster World of Warcraft add-on (gear planning across your characters).",
+    "image": "https://opengraph.githubassets.com/1/sajense/quartermaster-wow"
+  }
+}
