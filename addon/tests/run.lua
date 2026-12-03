@@ -1269,9 +1269,9 @@ tests["index: leaves out gear above the level cap"] = function()
     wow.items[900] = { name = "Gloves of the Future", equipLoc = "INVTYPE_HAND", quality = 4 }
     local info = _G.C_Item.GetItemInfo
     _G.C_Item.GetItemInfo = function(id)
-        local r = { info(id) }
-        if id == 900 then r[5] = 70 end
-        return table.unpack(r, 1, 17)
+        local name, link, quality, ilvl, req, t, st, stack, loc = info(id)
+        if id == 900 then req = 70 end
+        return name, link, quality, ilvl, req, t, st, stack, loc
     end
     wow.runTimers()
     assert(QM.Index:Items()[900] == nil and QM.Index:Items()[102] ~= nil)

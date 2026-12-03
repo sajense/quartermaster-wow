@@ -67,7 +67,10 @@ slots.
   counts when you own its BiS: equipped, in your bags or in your bank.
 - **Search** by name, item link or ID. Boss drops come from the game's
   own Adventure Guide, so they match Forever's loot tables, with the boss
-  and dungeon for each result.
+  and dungeon for each result. Other gear (quest rewards, vendor, crafted,
+  world drops) comes from item names the add-on learns from the game in
+  the background after you log in: the first time takes a few minutes and
+  the window shows how far it is; then it's kept for the account.
 - **Where to get it:** boss drops learned from the Adventure Guide, a
   bundled table for quests, vendors and crafting, and your own notes;
   gathered into a farm list.
