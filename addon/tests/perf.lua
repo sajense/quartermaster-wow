@@ -122,6 +122,20 @@ bench("search 'band' in 20k items", 20, 40, function() QM.Search:Local("band") e
 bench("search 'band of the eagle', slot filter", 20, 40, function()
     QM.Search:Local("band of the eagle", { slotID = 11, faction = "Alliance" })
 end)
+-- The same 20k items learned in game instead of bundled (as on Forever today).
+bench("item index step (4000 IDs)", 50, 8, function()
+    QM.db.index.cursor = 0
+    QM.Index:Step()
+end)
+do
+    _G.QuartermasterItems = {}
+    for id, e in pairs(index) do
+        QM.db.index.items[id] = { e[1], QM.Slots.invTypeToEquipLoc[e[2]], e[3], e[4], e[5] }
+        QM.Index.lowered[id] = e[1]:lower()
+    end
+    bench("search 'band', learned names", 20, 40, function() QM.Search:Local("band") end)
+    _G.QuartermasterItems = index
+end
 
 QM.Window:SetShown(true)
 for tab = 1, 4 do

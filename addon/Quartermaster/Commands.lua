@@ -105,6 +105,10 @@ commands.search = function(arg)
         end
         if not done then return end
         if next(shown) == nil then QM:Print("nothing found for %s", arg) end
+        if not QM.Index:Done() then
+            local part, count = QM.Index:Progress()
+            QM:Print("(still learning item names: %d%%, %d items so far)", math.floor(part * 100), count)
+        end
         if note and note ~= "replaced by a newer search" then QM:Print("(boss drops not searched: %s)", note) end
     end)
 end

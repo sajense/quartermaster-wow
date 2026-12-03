@@ -770,10 +770,34 @@ function W:QueueSearch()
     end)
 end
 
+-- Under the search results: why boss drops weren't searched, or how far
+-- the item names are learned (search finds more as it goes).
+function W:SearchInfo()
+    if self.searchNote then
+        return "|cff999999Boss drops not searched: " .. self.searchNote .. "|r"
+    end
+    if not QM.Index:Done() then
+        local part, count = QM.Index:Progress()
+        return string.format("|cff999999Learning item names: %d%% (%d items). Search finds more as it goes.|r",
+            math.floor(part * 100), count)
+    end
+    return ""
+end
+
+function W:MergeLearned()
+    if not self.results or not self.searchOpts then return self:Refresh() end
+    local have = {}
+    for _, r in ipairs(self.results) do have[r.itemID] = true end
+    for _, r in ipairs(QM.Search:Local(self.searchText, self.searchOpts)) do
+        if not have[r.itemID] then self.results[#self.results + 1] = r end
+    end
+    self:Refresh()
+end
+
 function W:RunSearch()
     local text = self.frame and self.frame.search:GetText() or ""
     if #text < 2 and not QM.Search:ParseItem(text) then
-        self.results, self.searching = nil, false
+        self.results, self.searching, self.searchOpts = nil, false, nil
         self:Refresh()
         return
     end
@@ -782,6 +806,7 @@ function W:RunSearch()
     self.searchNote = nil
     local c = QM.db.chars[self.key]
     local opts = { slotID = QM.db.settings.searchSlotOnly and self.slotID or nil, faction = c and c.faction }
+    self.searchText, self.searchOpts = text, opts
     self.searchGen = (self.searchGen or 0) + 1
     local gen = self.searchGen
     self.results = {}
@@ -1096,7 +1121,7 @@ function W:Refresh()
         self.items = self:SearchItems()
         local where = QM.db.settings.searchSlotOnly and (" for " .. slotName) or ""
         f.heading:SetText(#self.items .. " found" .. where .. (self.searching and "…" or ""))
-        f.info:SetText(self.searchNote and ("|cff999999Boss drops not searched: " .. self.searchNote .. "|r") or "")
+        f.info:SetText(self:SearchInfo())
     elseif slotTab then
         self.items = self:SlotItems()
         f.heading:SetText(slotName)
@@ -1143,6 +1168,15 @@ function W:OnLogin()
     QM:Listen("WISHLIST_CHANGED", redraw)
     QM:Listen("INVENTORY_CHANGED", redraw)
     QM:Listen("STATS_CHANGED", redraw)
+    -- New item names learned: add matches to the open search, once a second.
+    QM:Listen("INDEX_CHANGED", function()
+        if self.indexQueued or not (self.frame and self.frame:IsShown()) then return end
+        self.indexQueued = true
+        C_Timer.After(1, function()
+            self.indexQueued = false
+            self:MergeLearned()
+        end)
+    end)
     -- Item names arrive one by one; redraw once after a burst.
     QM:On("GET_ITEM_INFO_RECEIVED", function()
         if self.redrawQueued or not (self.frame and self.frame:IsShown()) then return end

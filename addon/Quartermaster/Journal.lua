@@ -13,7 +13,7 @@ local _, QM = ...
 local Journal = QM:RegisterModule("Journal", {})
 
 local STYPE_ITEM = 0          -- EJ_STYPE_ITEM in Blizzard_EncounterJournal
-local POLL, TIMEOUT = 0.1, 5  -- seconds
+local POLL, TIMEOUT = 0.1, 8  -- seconds
 
 function Journal:Available()
     return EJ_SetSearch ~= nil and EJ_GetSearchResult ~= nil
@@ -84,6 +84,11 @@ function Journal:Search(text, callback)
     self.pending = callback
     EJ_SetSearch(text)
 
+    -- The search runs in the background from the next frame on, so don't
+    -- trust "finished" until it has looked at something: until then it
+    -- still reports the last (cleared) search. EJ_GetSearchSize is 0 while
+    -- the guide's search data is still loading, as Blizzard's own search
+    -- box shows.
     local waited = 0
     local function finish()
         local results = collect()
@@ -97,14 +102,16 @@ function Journal:Search(text, callback)
     end
     local function poll()
         if self.pending ~= callback then return end   -- replaced
-        if EJ_IsSearchFinished() or waited >= TIMEOUT then
+        local size = EJ_GetSearchSize() or 0
+        local started = waited > 0 and size > 0
+        if (started and EJ_IsSearchFinished()) or waited >= TIMEOUT then
             finish()
         else
             waited = waited + POLL
             C_Timer.After(POLL, poll)
         end
     end
-    poll()
+    C_Timer.After(POLL, poll)
 end
 
 function Journal:OnLoad()
