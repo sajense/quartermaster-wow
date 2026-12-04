@@ -22,6 +22,7 @@
 
 local _, QM = ...
 local Enchants = QM:RegisterModule("Enchants", {})
+Enchants.kind = {}           -- spellID -> "Weapon", "2H Weapon", ... (from its name)
 
 -- Slots enchants go on, and the AtlasLoot categories (English names, and
 -- AtlasLoot's own translations when it has them) for each.
@@ -59,6 +60,9 @@ function Enchants:Parse(text)
     local out = {}
     if type(text) ~= "string" then return out end
     local t = text:lower()
+    -- Procs and short effects ("increases Strength by 100 for 15 sec") aren't
+    -- lasting stats: not counted.
+    if t:find("%d+ sec") or t:find("chance") or t:find("when attacking") then return out end
     local function put(word, n)
         n = tonumber(n)
         if not n then return end
@@ -138,6 +142,7 @@ function Enchants:Scan()
                         local p = pre[kind]
                         if p and name:sub(1, #p) == p then
                             seen[name] = true
+                            self.kind[id] = kind
                             found[slotID] = found[slotID] or {}
                             table.insert(found[slotID], id)
                         end
@@ -173,6 +178,7 @@ local function fromAtlasLoot(byslot)
                                 if type(diff) == "number" and type(list) == "table" then
                                     for _, e in ipairs(list) do
                                         if type(e) == "table" and type(e[2]) == "number" then
+                                            Enchants.kind[e[2]] = Enchants.kind[e[2]] or cat
                                             byslot[slotID] = byslot[slotID] or {}
                                             table.insert(byslot[slotID], e[2])
                                         end
@@ -215,6 +221,73 @@ end
 
 function Enchants:For(slotID) return self:Table()[slotID] or {} end
 
+-- Which kinds of enchant the item in a slot can take, as the game's
+-- enchanting rules go: "Enchant Weapon" on any melee weapon, "Enchant 2H
+-- Weapon" only on two-handed ones, "Enchant Shield" only on shields;
+-- held-in-off-hand items take none. The item: the planned one, else the
+-- equipped one. Nil: no item there, so any kind of the slot.
+local FITS = {
+    INVTYPE_2HWEAPON = { Weapon = true, ["2H Weapon"] = true },
+    INVTYPE_SHIELD = { Shield = true },
+    INVTYPE_WEAPON = { Weapon = true }, INVTYPE_WEAPONMAINHAND = { Weapon = true },
+    INVTYPE_WEAPONOFFHAND = { Weapon = true },
+}
+local NOTHING = {}
+
+local function equipLocOf(itemID)
+    if not itemID then return nil end
+    local _, _, _, equipLoc = C_Item.GetItemInfoInstant(itemID)
+    return equipLoc
+end
+
+-- The item the plan has in a slot: the planned one, else the equipped one.
+function Enchants:ItemIn(key, slotID)
+    local itemID = QM.Wishlist:Get(key, slotID)[1]
+    if itemID then return itemID end
+    local c = QM.db.chars[key]
+    return c and c.equipped and c.equipped[slotID]
+end
+
+function Enchants:Fits(key, slotID)
+    if slotID ~= 16 and slotID ~= 17 then return nil end
+    -- A two-hander planned in the main hand: nothing in the off hand.
+    if slotID == 17 and equipLocOf(QM.Wishlist:Get(key, 16)[1]) == "INVTYPE_2HWEAPON" then return NOTHING end
+    local itemID = self:ItemIn(key, slotID)
+    if not itemID then return nil end
+    return FITS[equipLocOf(itemID)] or NOTHING
+end
+
+-- Can this enchant go on the item the plan has in the slot?
+-- False and the reason when it can't. Keep current / No enchant always can.
+function Enchants:Valid(key, slotID, spellID)
+    if spellID == nil or spellID == NONE then return true end
+    local fits = self:Fits(key, slotID)
+    if not fits then return true end
+    local kind = self.kind[spellID]
+    if kind == nil or fits[kind] then return true end
+    if fits == NOTHING then
+        if slotID == 17 and equipLocOf(QM.Wishlist:Get(key, 16)[1]) == "INVTYPE_2HWEAPON" then
+            return false, "the plan has a two-handed weapon"
+        end
+        return false, "this item can't be enchanted"
+    end
+    if kind == "2H Weapon" then return false, "needs a two-handed weapon" end
+    if kind == "Shield" then return false, "needs a shield" end
+    return false, "needs a weapon"
+end
+
+-- The enchants for the item in a slot.
+function Enchants:ForSlot(key, slotID)
+    local fits = self:Fits(key, slotID)
+    if not fits then return self:For(slotID) end
+    local out = {}
+    for _, id in ipairs(self:For(slotID)) do
+        local kind = self.kind[id]
+        if kind == nil or fits[kind] then out[#out + 1] = id end
+    end
+    return out
+end
+
 function Enchants:Name(spellID)
     if spellID == NONE then return "No enchant" end
     local name = C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(spellID)
@@ -255,11 +328,13 @@ end
 
 -- spellID, NONE (0) or nil (keep current).
 function Enchants:Set(key, slotID, spellID)
+    if not self:Valid(key, slotID, spellID) then return false end
     local plan = QM.Plans:Active(key)
     plan.enchants = plan.enchants or {}
     plan.enchants[slotID] = spellID
     QM:Fire("WISHLIST_CHANGED", key)
     QM:Fire("STATS_CHANGED")
+    return true
 end
 
 -- The enchant on worn gear: its text, as the item's tooltip shows it.
@@ -304,7 +379,7 @@ function Enchants:Totals(key)
         add(now, cur)
         local p = self:Planned(key, slotID)
         if p ~= nil then
-            add(plan, self:Stats(p))
+            if self:Valid(key, slotID, p) then add(plan, self:Stats(p)) end
         elseif self:KeepsItem(key, slotID) then
             add(plan, cur)
         end
