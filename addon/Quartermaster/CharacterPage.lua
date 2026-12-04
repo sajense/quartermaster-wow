@@ -42,7 +42,7 @@ function Page:Hook()
                 if planned then
                     GameTooltip:AddLine("Planned: " .. QM:ItemText(planned), 0.83, 0.63, 0.09)
                 end
-                GameTooltip:AddLine("Right-click: plan this slot (Quartermaster)", 0.5, 0.5, 0.5)
+                GameTooltip:AddLine("Right-click: Plan this slot (Quartermaster)", 0.5, 0.5, 0.5)
                 GameTooltip:Show()
             end)
         end

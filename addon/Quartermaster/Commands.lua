@@ -109,7 +109,7 @@ commands.search = function(arg)
         if next(shown) == nil then QM:Print("nothing found for %s", arg) end
         if not QM.Index:Done() then
             local part, count = QM.Index:Progress()
-            QM:Print("(still learning item names: %d%%, %d items so far)", math.floor(part * 100), count)
+            QM:Print("(item names are still loading: %d%%, %d items so far)", math.floor(part * 100), count)
         end
         if note and note ~= "replaced by a newer search" then QM:Print("(boss drops not searched: %s)", note) end
     end)
@@ -120,8 +120,8 @@ commands.where = function(arg)
     if not itemID then QM:Print("usage: /qm where <item link or ID>") return end
     local lines = QM.Sources:Get(itemID)
     if #lines == 0 then
-        QM:Print("%s: no source known yet. Sources are learned from the Adventure Guide and as you play "
-            .. "(vendors, quests, loot); /qm note it yourself meanwhile", QM:ItemText(itemID))
+        QM:Print("%s: source unknown. Sources come from AtlasLoot (if installed), the Adventure Guide, and "
+            .. "vendors, quests and loot you have seen. Use /qm note to add your own.", QM:ItemText(itemID))
         return
     end
     QM:Print("%s:", QM:ItemText(itemID))
@@ -133,15 +133,15 @@ commands.map = function(arg)
     if not itemID then QM:Print("usage: /qm map <item link or ID>") return end
     local place = QM.Map:For(itemID)
     if not place then
-        QM:Print("%s: no place on the map known yet (dungeon entrances and sources you've seen are)",
+        QM:Print("%s: no map location known yet (known: dungeon entrances, and sources you have seen)",
             QM:ItemText(itemID))
         return
     end
     local ok, why = QM.Map:Show(place)
     if ok then
-        QM:Print(why and "map pin: %s" or "map pin: %s. Open your map to see it; the game shows the way.", place[4])
+        QM:Print(why and "Map pin placed: %s" or "Map pin placed: %s. Open the world map to see it.", place[4])
     else
-        QM:Print("can't show it on the map: %s", why)
+        QM:Print("Can't place a map pin: %s", why)
     end
 end
 
@@ -170,7 +170,7 @@ commands.compare = function(arg)
     -- Just the link: text after it would break the stat lookup.
     local link = arg:match("|c[^|]*|H.-|h.-|h|r") or arg:match("|H.-|h.-|h")
         or select(2, C_Item.GetItemInfo(itemID))
-    if not link then QM:Print("the game hasn't loaded that item yet, try again") return end
+    if not link then QM:Print("The item is still loading. Try again in a moment.") return end
     for _, c in ipairs(QM.Compare:ForChar(QM.me, link)) do
         local text = #c.delta > 0 and QM.Compare:Format(c.delta) or "no stat change"
         QM:Print("%s vs %s: %s", QM.Slots:Name(c.slotID), c.equippedLink or "empty", text)

@@ -56,7 +56,7 @@ function Usable:Check(key, itemID)
     if not byClass then return false, typeName(classID, subclassID) end
     if key == QM.me and C_PlayerInfo and C_PlayerInfo.CanUseItem then
         if C_PlayerInfo.CanUseItem(itemID) == false and not self:TooLow(key, itemID) then
-            return false, typeName(classID, subclassID) .. ": not learned yet"
+            return false, typeName(classID, subclassID) .. ": skill not learned"
         end
     end
     return true

@@ -170,6 +170,17 @@ local function showHeader(b, title, sub)
     b.sub:SetText(sub or "")
 end
 
+-- Size a button to its text, within limits: long text is cut with "...".
+local function fitButton(b, minW, maxW)
+    local fs = b.GetFontString and b:GetFontString()
+    if not fs then return end
+    fs:SetWidth(0)
+    local w = (fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth()) or fs:GetStringWidth() or 0
+    w = math.max(minW, math.min(maxW, math.ceil(w) + 28))
+    b:SetWidth(w)
+    fs:SetWidth(w - 16)
+end
+
 local function button(parent, name, text, width, onClick)
     local b = CreateFrame("Button", name, parent, "UIPanelButtonTemplate")
     b:SetSize(width, 22)
@@ -207,7 +218,7 @@ function W:ItemTooltip(owner, itemID, hint, slotID)
     local own = QM.Stats:LinkFor(itemID, self.key, slotID)
     if own:find("|H", 1, true) then tip:SetHyperlink(own) else tip:SetItemByID(itemID) end
     local usable, why = QM.Usable:Check(self.key, itemID)
-    if not usable then tip:AddLine(QM:ShortName(self.key) .. " can't use this: " .. why, 1, 0.25, 0.25, true) end
+    if not usable then tip:AddLine(QM:ShortName(self.key) .. " cannot use this item: " .. why, 1, 0.25, 0.25, true) end
     for _, l in ipairs(QM.Sources:Get(itemID)) do
         tip:AddLine(l.text, 0.6, 0.8, 1, true)
     end
@@ -346,9 +357,9 @@ function W:SlotTooltip(btn)
         for _, r in ipairs(QM.Wishlist:Rows(self.key)) do if r.slotID == slotID then row = r end end
         local status = row and QM.Wishlist:StatusText(row.status, row.from) or ""
         self:ItemTooltip(btn, planned, QM.Slots:Name(slotID) .. " · " .. status
-            .. "\nClick: planned item and alternatives. Drop an item here to plan it.", slotID)
+            .. "\nClick: show the planned item and alternatives. Drag an item here to plan it.", slotID)
     else
-        textTooltip(btn, QM.Slots:Name(slotID), "Nothing planned yet. Click and search, or drop an item here.")
+        textTooltip(btn, QM.Slots:Name(slotID), "No item planned. Click to search, or drag an item here.")
     end
 end
 
@@ -390,7 +401,7 @@ function W:BuildModel(f)
     f.modelNote = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     f.modelNote:SetPoint("CENTER", m, "CENTER", 0, 0)
     f.modelNote:SetWidth(w - 10)
-    f.modelNote:SetText("Log in on this character to see it wear the plan.")
+    f.modelNote:SetText("The preview is only available for the character you are logged in as.")
 
     -- What the character is shown in: a caption on the scene, and a box to
     -- preview the plan's gear (off: what's equipped, as on the character page).
@@ -494,8 +505,8 @@ function W:BuildHeader(f)
 
     -- Renaming a plan: a box over the plan button.
     local rename = CreateFrame("EditBox", "QuartermasterPlanName", f, "InputBoxTemplate")
-    rename:SetSize(190, 20)
-    rename:SetPoint("LEFT", plan, "LEFT", 6, 0)
+    rename:SetSize(200, 20)
+    rename:SetPoint("LEFT", plan, "LEFT", 6, 0)    -- in the button's place (the button hides)
     rename:SetAutoFocus(false)
     rename:SetMaxLetters(32)
     rename:Hide()
@@ -508,33 +519,41 @@ function W:BuildHeader(f)
     -- Clicking away cancels the rename (Enter saves it).
     rename:SetScript("OnEditFocusLost", function(box)
         box:Hide()
+        W.frame.plan:Show()
         W:Refresh()
     end)
     f.rename = rename
 
     -- Progress under the buttons, within the character page's width, so it
     -- never runs into the right side's headings.
-    f.progress = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    f.progress:SetPoint("TOPLEFT", LEFT_X, MAIN_Y)
-    f.progress:SetWidth(DOLL_W)
-    f.progress:SetJustifyH("LEFT")
-    f.progress:SetWordWrap(false)
-    f.bar = CreateFrame("StatusBar", nil, f)
-    f.bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
-    f.bar:SetStatusBarColor(0.83, 0.63, 0.09)
+    -- The progress bar in the experience bar's art: a notch between items,
+    -- the count on the bar, green when every planned item is owned.
+    f.bar = CreateFrame("StatusBar", "QuartermasterProgress", f)
+    f.bar:SetSize(DOLL_W, 14)
+    f.bar:SetPoint("TOPLEFT", LEFT_X, MAIN_Y + 2)
+    f.bar:SetStatusBarTexture("UI-HUD-ExperienceBar-Fill-Reputation-Faction-Yellow")
     f.bar:SetMinMaxValues(0, 1)
-    f.bar:SetSize(DOLL_W, 6)
-    f.bar:SetPoint("TOPLEFT", LEFT_X, MAIN_Y - 14)
     f.bar.bg = f.bar:CreateTexture(nil, "BACKGROUND")
+    f.bar.bg:SetAtlas("UI-HUD-ExperienceBar-Background")
     f.bar.bg:SetAllPoints()
-    f.bar.bg:SetColorTexture(0, 0, 0, 0.5)
+    f.bar.frame = f.bar:CreateTexture(nil, "OVERLAY", nil, 1)
+    f.bar.frame:SetAtlas("UI-HUD-ExperienceBar-Frame")
+    f.bar.frame:SetPoint("TOPLEFT", -3, 3)
+    f.bar.frame:SetPoint("BOTTOMRIGHT", 3, -3)
+    f.bar.pips = {}
+    f.progress = f.bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.progress:SetDrawLayer("OVERLAY", 3)
+    f.progress:SetPoint("CENTER", f.bar, "CENTER", 0, 0)
+    f.progress:SetWidth(DOLL_W - 10)
+    f.progress:SetWordWrap(false)
 end
 
 function W:StartRename()
     local f = self.frame
     local plan = QM.Plans:Active(self.key)
     f.rename:SetText(plan.name)
-    f.plan:SetText("")            -- the box sits on the button: no text under it
+    f.rename:SetWidth(math.max(140, f.plan:GetWidth() - 8))
+    f.plan:Hide()                 -- the box takes the button's place
     f.rename:Show()
     f.rename:SetFocus()
 end
@@ -547,11 +566,11 @@ function W:PlanMenu(root)
             function(index) QM.Plans:SetActive(key, index) end, i)
     end
     root:CreateButton("New plan from equipped gear", function()
-        QM.Plans:New(key, "From equipped gear", "equipped")
+        QM.Plans:New(key, nil, "equipped")
         W:StartRename()
     end)
     root:CreateButton("New empty plan", function()
-        QM.Plans:New(key, "New plan")
+        QM.Plans:New(key)
         W:StartRename()
     end)
     root:CreateButton("Copy this plan", function()
@@ -1014,7 +1033,7 @@ function W:SearchInfo()
     end
     if not QM.Index:Done() then
         local part, count = QM.Index:Progress()
-        return string.format("|cff999999Learning item names: %d%% (%d items). Search finds more as it goes.|r",
+        return string.format("|cff999999Item names are still loading: %d%% (%d items). More results will appear.|r",
             math.floor(part * 100), count)
     end
     return ""
@@ -1023,9 +1042,9 @@ end
 function W:ShowPlace(place)
     local ok, why = QM.Map:Show(place)
     if ok then
-        QM:Print(why and "map pin: %s" or "map pin: %s. Open your map to see it; the game shows the way.", place[4])
+        QM:Print(why and "Map pin placed: %s" or "Map pin placed: %s. Open the world map to see it.", place[4])
     else
-        QM:Print("can't show it on the map: %s", why)
+        QM:Print("Can't place a map pin: %s", why)
     end
 end
 
@@ -1115,8 +1134,8 @@ end
 function W:SlotInfo()
     local bis = QM.Wishlist:Get(self.key, self.slotID)[1]
     if not bis then
-        return "Nothing planned for this slot yet. Type a name above, shift-click an item into the box, "
-            .. "or drop an item on the slot."
+        return "No item planned for this slot. Type a name above, shift-click an item into the search box, "
+            .. "or drag an item onto the slot."
     end
     local lines = {}
     local sources = QM.Sources:Get(bis)
@@ -1124,8 +1143,8 @@ function W:SlotInfo()
         lines[#lines + 1] = GOLD .. "Where to get it|r"
         for _, l in ipairs(sources) do lines[#lines + 1] = l.text end
     else
-        lines[#lines + 1] = GOLD .. "Where to get it|r not known yet. Sources come from AtlasLoot (if "
-            .. "installed), the Adventure Guide and what you see as you play; /qm note adds your own."
+        lines[#lines + 1] = GOLD .. "Source unknown.|r Sources come from AtlasLoot (if installed), the "
+            .. "Adventure Guide, and vendors, quests and loot you have seen. Use /qm note to add your own."
     end
     local _, _, _, link = self:ItemInfo(bis)
     for _, c in ipairs(QM.Compare:ForChar(self.key, link or ("item:" .. bis))) do
@@ -1217,7 +1236,7 @@ function W:FarmItems()
     for _, g in ipairs(QM.Farm:Groups(self.key)) do
         local place = g.items[1] and QM.Map:For(g.items[1].itemID)
         items[#items + 1] = { header = g.title,
-            sub = (#g.items == 1 and "1 item" or (#g.items .. " items")) .. (place and " · click: show on map" or ""),
+            sub = (#g.items == 1 and "1 item" or (#g.items .. " items")) .. (place and " · Click: show on map" or ""),
             onClick = place and function() W:ShowPlace(place) end or nil }
         for _, it in ipairs(g.items) do
             items[#items + 1] = {
@@ -1236,7 +1255,7 @@ function W:AltsItems()
     for _, g in ipairs(QM.Alts:GiveAway(self.key)) do
         items[#items + 1] = {
             itemID = g.itemID,
-            sub = string.format("for %s, %s (%s) by %s", QM:ColoredName(g.to), QM.Slots:Name(g.slotID),
+            sub = string.format("For %s: %s (%s), by %s", QM:ColoredName(g.to), QM.Slots:Name(g.slotID),
                 g.rank == 1 and "planned" or "alternative", g.route),
         }
     end
@@ -1254,15 +1273,41 @@ end
 -- Drawing
 -- --------------------------------------------------------------------------
 
+function W:DrawBar(done, total)
+    local bar = self.frame.bar
+    bar:SetValue(total > 0 and done / total or 0)
+    bar:SetStatusBarTexture(total > 0 and done == total and "UI-HUD-ExperienceBar-Fill-Reputation-Faction-Green"
+        or "UI-HUD-ExperienceBar-Fill-Reputation-Faction-Yellow")
+    -- A notch between items (as the experience bar has between its parts).
+    for i = 1, math.max(#bar.pips, total - 1) do
+        local pip = bar.pips[i]
+        if not pip and i < total then
+            pip = bar:CreateTexture(nil, "OVERLAY", nil, 2)
+            pip:SetAtlas("UI-HUD-ExperienceBar-Frame-Pip")
+            pip:SetSize(5, 16)
+            bar.pips[i] = pip
+        end
+        if pip then
+            pip:SetShown(i < total)
+            pip:ClearAllPoints()
+            pip:SetPoint("CENTER", bar, "LEFT", bar:GetWidth() * i / math.max(total, 1), 0)
+        end
+    end
+end
+
 function W:DrawHeader()
     local f = self.frame
     local plan = QM.Plans:Active(self.key)
     f.who:SetText(self:CharLabel(self.key))
-    if not f.rename:IsShown() then f.plan:SetText("Plan: " .. plan.name) end
+    fitButton(f.who, 110, 170)
+    if not f.rename:IsShown() then
+        f.plan:SetText("Plan: " .. plan.name)
+        fitButton(f.plan, 110, DOLL_W + 6 - f.who:GetWidth() - 6)
+    end
     local total, done, pct = QM.Wishlist:Progress(self.key)
-    f.progress:SetText(total > 0 and string.format("%d of %d planned items owned · %d%%", done, total, pct)
-        or "Nothing planned yet: click a slot")
-    f.bar:SetValue(total > 0 and done / total or 0)
+    f.progress:SetText(total > 0 and string.format("%d / %d planned items owned (%d%%)", done, total, pct)
+        or "No items planned yet: select a slot to plan it")
+    self:DrawBar(done, total)
 end
 
 -- The character page: each slot shows its planned item (empty-slot art
@@ -1550,18 +1595,19 @@ function W:Refresh()
     elseif self.tab == TAB_GEAR then
         self.items = self:GearItems()
         f.heading:SetText("Gear in the plan \"" .. planName .. "\"")
-        f.info:SetText(#self.items == 0 and "Nothing planned yet: click a slot on the character to plan it."
-            or "|cff999999Struck through: you have it. Click an item to open its slot.|r")
+        f.info:SetText(#self.items == 0 and "No items planned yet. Select a slot on the character to plan it."
+            or "|cff999999Struck through: owned. Click an item to open its slot.|r")
     elseif self.tab == TAB_FARM then
         self.items = self:FarmItems()
         f.heading:SetText("Still to get for the plan \"" .. planName .. "\"")
-        f.info:SetText(#self.items == 0 and "Nothing left to get: you own every planned item." or "")
+        f.info:SetText(#self.items == 0 and "You own every planned item." or "")
     else
         self.items = self:AltsItems()
         f.heading:SetText("Gear to pass between your characters")
-        f.info:SetText(#self.items == 0 and "Nothing to pass on: no unbound (BoE) gear that another character wants."
-            or "Unbound gear only (BoE not yet equipped). Mail works within the same ruleset and faction; "
-                .. "otherwise only the Warband bank, if your account has one.")
+        f.info:SetText(#self.items == 0
+            and "None of your Bind on Equip items is planned by another of your characters."
+            or "Only Bind on Equip items that have not been equipped can be passed on. Mail works between "
+                .. "characters of the same ruleset and faction; otherwise use the Warband bank, if available.")
     end
     self.offset = math.max(0, math.min(self.offset, #self.items - self:RowCount()))
     self:DrawList(LIST_Y)
