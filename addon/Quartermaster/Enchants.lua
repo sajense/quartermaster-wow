@@ -248,6 +248,17 @@ function Enchants:ItemIn(key, slotID)
     return c and c.equipped and c.equipped[slotID]
 end
 
+-- The kind of an enchant: from its name, refined by its description
+-- ("Permanently enchant a two-handed melee weapon ..."), both the game's.
+function Enchants:KindOf(spellID)
+    local kind = self.kind[spellID]
+    local ok, text = pcall(C_Spell.GetSpellDescription, spellID)
+    text = ok and type(text) == "string" and text:lower() or ""
+    if text:find("two%-handed") or text:find("two handed") then return "2H Weapon" end
+    if kind == nil and text:find("shield") then return "Shield" end
+    return kind
+end
+
 function Enchants:Fits(key, slotID)
     if slotID ~= 16 and slotID ~= 17 then return nil end
     -- A two-hander planned in the main hand: nothing in the off hand.
@@ -257,13 +268,88 @@ function Enchants:Fits(key, slotID)
     return FITS[equipLocOf(itemID)] or NOTHING
 end
 
--- Can this enchant go on the item the plan has in the slot?
+-- ---------------------------------------------------------------------------
+-- The game's own check: C_TradeSkillUI.IsEnchantTargetValid(recipe, item).
+-- It needs a recipe the character knows and an item it owns, and it's read
+-- while the professions window is open (when the game has the recipes).
+-- Verdicts are saved per character: { ["spellID:itemID"] = true / false }.
+-- ---------------------------------------------------------------------------
+
+-- The GUID of a copy of an item the player has: equipped or in the bags.
+local function ownedGUID(itemID)
+    if not (ItemLocation and C_Item.GetItemGUID) then return nil end
+    for slot = 1, 19 do
+        if GetInventoryItemID("player", slot) == itemID then
+            local ok, guid = pcall(C_Item.GetItemGUID, ItemLocation:CreateFromEquipmentSlot(slot))
+            if ok and guid then return guid end
+        end
+    end
+    for bag = 0, (NUM_BAG_SLOTS or 4) do
+        for i = 1, C_Container.GetContainerNumSlots(bag) or 0 do
+            if C_Container.GetContainerItemID(bag, i) == itemID then
+                local ok, guid = pcall(C_Item.GetItemGUID, ItemLocation:CreateFromBagAndSlot(bag, i))
+                if ok and guid then return guid end
+            end
+        end
+    end
+end
+
+local function knows(spellID)
+    if C_SpellBook and C_SpellBook.IsSpellKnown then
+        local ok, known = pcall(C_SpellBook.IsSpellKnown, spellID)
+        if ok and known then return true end
+    end
+    local ok, info = pcall(C_TradeSkillUI.GetRecipeInfo, spellID)
+    return ok and type(info) == "table" and info.learned or false
+end
+
+-- Ask the game about every known enchant for the items this character's
+-- plan has in the enchantable slots.
+function Enchants:AskGame()
+    if not (C_TradeSkillUI and C_TradeSkillUI.IsEnchantTargetValid) then return 0 end
+    local c = QM.db.chars[QM.me]
+    if not c then return 0 end
+    c.enchantFits = c.enchantFits or {}
+    local n = 0
+    for slotID in pairs(self.SLOTS) do
+        local itemID = self:ItemIn(QM.me, slotID)
+        local guid = itemID and ownedGUID(itemID)
+        if guid then
+            for _, spellID in ipairs(self:For(slotID)) do
+                if knows(spellID) then
+                    local ok, valid = pcall(C_TradeSkillUI.IsEnchantTargetValid, spellID, guid)
+                    if ok and type(valid) == "boolean" then
+                        c.enchantFits[spellID .. ":" .. itemID] = valid
+                        n = n + 1
+                    end
+                end
+            end
+        end
+    end
+    if n > 0 then QM:Fire("STATS_CHANGED") end
+    return n
+end
+
+-- The game's saved verdict for an enchant on the item in a slot, or nil.
+function Enchants:GameSays(key, slotID, spellID)
+    local itemID = self:ItemIn(key, slotID)
+    local c = QM.db.chars[key]
+    local fits = itemID and c and c.enchantFits
+    if fits == nil then return nil end
+    return fits[spellID .. ":" .. itemID]
+end
+
+-- Can this enchant go on the item the plan has in the slot? The game's own
+-- verdict when there is one, otherwise the rule from the enchant's kind.
 -- False and the reason when it can't. Keep current / No enchant always can.
 function Enchants:Valid(key, slotID, spellID)
     if spellID == nil or spellID == NONE then return true end
+    local game = self:GameSays(key, slotID, spellID)
+    if game == true then return true end
+    if game == false then return false, "the game doesn't allow it on this item" end
     local fits = self:Fits(key, slotID)
     if not fits then return true end
-    local kind = self.kind[spellID]
+    local kind = self:KindOf(spellID)
     if kind == nil or fits[kind] then return true end
     if fits == NOTHING then
         if slotID == 17 and equipLocOf(QM.Wishlist:Get(key, 16)[1]) == "INVTYPE_2HWEAPON" then
@@ -278,12 +364,9 @@ end
 
 -- The enchants for the item in a slot.
 function Enchants:ForSlot(key, slotID)
-    local fits = self:Fits(key, slotID)
-    if not fits then return self:For(slotID) end
     local out = {}
     for _, id in ipairs(self:For(slotID)) do
-        local kind = self.kind[id]
-        if kind == nil or fits[kind] then out[#out + 1] = id end
+        if self:Valid(key, slotID, id) then out[#out + 1] = id end
     end
     return out
 end
@@ -408,4 +491,15 @@ function Enchants:OnLogin()
         end)
     end)
     QM:Listen("SOURCES_CHANGED", function() self.byslot = nil end)    -- AtlasLoot loaded more
+    -- The professions window: the game can check enchants against items.
+    local function ask()
+        if self.askQueued then return end
+        self.askQueued = true
+        C_Timer.After(1, function()
+            self.askQueued = false
+            self:AskGame()
+        end)
+    end
+    QM:On("TRADE_SKILL_SHOW", ask)
+    QM:On("TRADE_SKILL_LIST_UPDATE", ask)
 end
