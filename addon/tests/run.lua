@@ -1945,6 +1945,16 @@ tests["map: no guide: zone from AtlasLoot's instance map, entrance from the zone
     _G.C_Map, _G.C_EncounterJournal = nil, nil
 end
 
+tests["window size: a setting, 110% by default, /qm scale"] = function()
+    local QM = boot()
+    slash("")
+    assert(win().scale == 1.1, tostring(win().scale))
+    slash("scale 130")
+    assert(win().scale == 1.3 and QM.db.settings.scale == 130)
+    slash("scale 500")
+    assert(QM.db.settings.scale == 150, "kept within 70-150%")
+end
+
 tests["questie: the bundled data file loads, Cruel Barb drops in The Deadmines"] = function()
     local file = assert(loadfile(ADDON_DIR .. "Data/Questie.lua"))
     file()

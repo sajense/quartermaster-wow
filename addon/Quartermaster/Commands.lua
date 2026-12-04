@@ -21,6 +21,7 @@ local function showHelp()
     print("  /qm plans - your plans; /qm plan <name or number> - switch plan")
     print("  /qm stats - what your plan changes")
     print("  /qm options - settings; /qm talents on|off - include talents, race and buffs in stats")
+    print("  /qm scale <percent> - window size (70-150)")
     print("  /qm add <item link or ID> [slot] - plan it for that slot")
     print("  /qm alternative <item link or ID> [slot] - add it as an alternative")
     print("  /qm remove <item link or ID>")
@@ -225,6 +226,17 @@ commands.mapinfo = function(arg)
         local parent = info(id) and info(id).parentMapID
         if parent then describe("  its parent", parent) end
     end
+
+commands.scale = function(arg)
+    local n = tonumber(arg and arg:match("(%d+)"))
+    if not n then
+        QM:Print("window size: %d%% (/qm scale <%d-%d>)", QM.db.settings.scale or 110, QM.Options.MIN_SCALE,
+            QM.Options.MAX_SCALE)
+        return
+    end
+    n = math.max(QM.Options.MIN_SCALE, math.min(QM.Options.MAX_SCALE, math.floor(n / 5 + 0.5) * 5))
+    QM.Options:Set("scale", n)
+    QM:Print("window size: %d%%", n)
 end
 
 commands.note = function(arg)

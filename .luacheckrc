@@ -103,6 +103,7 @@ files["addon/Quartermaster"] = {
         "GetTitleText",
         "hooksecurefunc",
         "InCombatLockdown",
+        "MinimalSliderWithSteppersMixin",
         "InputUtil",
         "IsModifierKeyDown",
         "issecretvalue",

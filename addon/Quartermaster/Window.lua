@@ -1013,6 +1013,7 @@ function W:Build()
     local f = CreateFrame("Frame", "QuartermasterFrame", UIParent, "ButtonFrameTemplate")
     self.frame = f
     f:SetSize(WIDTH, HEIGHT)
+    f:SetScale((QM.db.settings.scale or 110) / 100)
     local p = QM.db.window.point
     f:SetPoint(p[1], p[2], p[3], p[4], p[5])
     f:SetFrameStrata("MEDIUM")    -- like the game's own panels: the world map opens above it
@@ -1143,6 +1144,11 @@ function W:EnchantItems()
         end
     end
     return items
+end
+
+-- The window's size from the settings (percent).
+function W:ApplyScale()
+    if self.frame then self.frame:SetScale((QM.db.settings.scale or 110) / 100) end
 end
 
 -- Close the search (gear or enchants) and show the slot.

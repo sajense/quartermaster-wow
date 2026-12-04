@@ -6,6 +6,7 @@ local _, QM = ...
 local O = QM:RegisterModule("Options", {})
 
 local VAR_PREFIX = "QUARTERMASTER_"
+O.MIN_SCALE, O.MAX_SCALE = 70, 150
 local function var(name) return VAR_PREFIX .. name end
 local KEYS = {}
 
@@ -18,6 +19,7 @@ end
 -- the settings page in step.
 function O:Set(name, value)
     QM.db.settings[name] = value
+    if name == "scale" and QM.Window then QM.Window:ApplyScale() end
     QM:Fire("STATS_CHANGED")
     QM:Fire("WISHLIST_CHANGED")
     self.Refresh()
@@ -49,6 +51,19 @@ function O:Build()
         "When an item planned by one of your characters arrives in your bags (looted, bought or received by mail).")
     checkbox("SLOT_CLICK", "slotClick", "Right-click character page slots to plan them",
         "Right-click a slot on the game's character page to open Quartermaster on that slot.")
+
+    -- Window size, in percent.
+    KEYS[#KEYS + 1] = "SCALE"
+    local scale = Settings.RegisterProxySetting(category, var("SCALE"), Settings.VarType.Number, "Window size",
+        110, function() return s.scale or 110 end, function(v) O:Set("scale", v) end)
+    if Settings.CreateSliderOptions and Settings.CreateSlider then
+        local options = Settings.CreateSliderOptions(O.MIN_SCALE, O.MAX_SCALE, 5)
+        if MinimalSliderWithSteppersMixin then
+            options:SetLabelFormatter(MinimalSliderWithSteppersMixin.Label.Right, function(v) return v .. "%" end)
+        end
+        Settings.CreateSlider(category, scale, options,
+            "The size of the Quartermaster window. Also: /qm scale <percent>.")
+    end
 
     Settings.RegisterAddOnCategory(category)
 end
