@@ -1885,6 +1885,33 @@ tests["map: entrance not marked on the game's maps: the instance's zone from the
     _G.EJ_GetNumTiers, _G.EJ_SelectTier, _G.EJ_GetInstanceByIndex, _G.EJ_GetInstanceInfo = nil, nil, nil, nil
 end
 
+tests["map: no guide: zone from AtlasLoot's instance map, entrance from the zone's map link"] = function()
+    local QM = boot(nil, function()
+        local function vec(x, y) return { GetXY = function() return x, y end } end
+        _G.C_Map = {
+            GetMapChildrenInfo = function() return {} end,
+            GetMapInfo = function(id)
+                return ({ [1581] = { name = "The Deadmines", mapType = 4, parentMapID = 1436 },
+                          [1436] = { name = "Westfall", mapType = 3, parentMapID = 1415 } })[id]
+            end,
+            GetMapLinksForMap = function(zone)
+                if zone == 1436 then return { { linkedUiMapID = 1581, position = vec(0.42, 0.72) } } end
+                return {}
+            end,
+        }
+        _G.C_EncounterJournal = { GetDungeonEntrancesForMap = function() return {} end }
+    end)
+    -- The guide found the drop (no IDs); AtlasLoot knows the same drop with its maps.
+    QM.db.drops[140] = { { instance = "The Deadmines", boss = "Edwin VanCleef" } }
+    QM.AtlasLoot.Entries = function() return { { "drop", "Edwin VanCleef", "The Deadmines", 36, 1581 } } end
+    local place = QM.Map:For(140)
+    assert(place and place[1] == 1436 and place[2] == 0.42 and not place.zoneOnly, "the map link into the dungeon")
+    _G.C_Map.GetMapLinksForMap = function() return {} end
+    place = QM.Map:For(140)
+    assert(place.zoneOnly == "Westfall", "no link: the zone")
+    _G.C_Map, _G.C_EncounterJournal = nil, nil
+end
+
 -- Can this character use it? ----------------------------------------------------
 
 tests["usable: class armor and weapon types, the game's answer, and level"] = function()
