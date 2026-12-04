@@ -78,7 +78,7 @@ function Inventory:QueueGainCheck()
     end)
 end
 
-function Inventory:CheckGains()
+function Inventory:CheckGains(silent)
     local c = QM:Char()
     local totals = {}
     for id in pairs(c.bags or {}) do totals[id] = self:Count(QM.me, id) end
@@ -86,7 +86,7 @@ function Inventory:CheckGains()
     for id in pairs(c.bank or {}) do totals[id] = self:Count(QM.me, id) end
     local before = self.totals
     self.totals = totals
-    if not before or self.bankOpen then return end
+    if silent or not before or self.bankOpen then return end
     for id, n in pairs(totals) do
         if n > (before[id] or 0) then QM:Fire("ITEM_GAINED", id) end
     end
@@ -156,5 +156,9 @@ function Inventory:OnLogin()
         self.bankOpen = true
         self:ScanBank()
     end)
-    QM:On("BANKFRAME_CLOSED", function() self.bankOpen = false end)
+    -- Leaving the bank: take stock without announcing (moves aren't gains).
+    QM:On("BANKFRAME_CLOSED", function()
+        self.bankOpen = false
+        self:CheckGains(true)
+    end)
 end

@@ -49,6 +49,8 @@ local ITEMS = {
               stats = { ITEM_MOD_HIT_RATING_SHORT = 3, ITEM_MOD_CRIT_RATING_SHORT = 2 } },
     [154] = { name = "Edgemaster's Handguards", equipLoc = "INVTYPE_HAND", quality = 3,
               stats = { ITEM_MOD_EXPERTISE_RATING_SHORT = 10 } },
+    [155] = { name = "Gloves of Holy Might", equipLoc = "INVTYPE_HAND", quality = 3,
+              stats = { ITEM_MOD_STRENGTH_SHORT = 10 } },
     [111] = { name = "Libram of Fervor", equipLoc = "INVTYPE_RELIC", quality = 3 },
     [112] = { name = "Skul's Ghastly Touch", equipLoc = "INVTYPE_RANGEDRIGHT", quality = 3 },
 }
@@ -1612,6 +1614,11 @@ tests["enchants: read from the game's texts; planned ones replace the worn ones 
     local now, plan = QM.Stats:Totals(QM.me)
     local agiNow = now.ITEM_MOD_AGILITY_SHORT
     assert(plan.ITEM_MOD_AGILITY_SHORT == agiNow, "keep current: no change")
+    QM.Wishlist:Add(QM.me, 155, 10)                   -- other gloves planned: the enchant stays on the old ones
+    local _, other = QM.Stats:Totals(QM.me)
+    assert((other.ITEM_MOD_AGILITY_SHORT or 0) == agiNow - 5 + (wow.items[155].stats.ITEM_MOD_AGILITY_SHORT or 0)
+        - (wow.items[101].stats.ITEM_MOD_AGILITY_SHORT or 0), "a new item comes without the old enchant")
+    QM.Wishlist:Remove(QM.me, 155)
     E:Set(QM.me, 10, 20013)
     plan = select(2, QM.Stats:Totals(QM.me))
     assert(plan.ITEM_MOD_AGILITY_SHORT == agiNow - 5 and plan.ITEM_MOD_STRENGTH_SHORT == 7, "replaced")
@@ -1703,6 +1710,15 @@ tests["toast: getting a planned item, for you or an alt; not when equipping"] = 
     assert(toast and toast.name.text == "Backwood Helm")
     assert(toast.text.text == "Head", toast.text.text)
     has(printed(), "Backwood Helm")
+    -- A second Backwood Helm: you already have the one you planned.
+    toast:Hide()
+    wow.bags[0][4] = { itemID = 101 }
+    wow.fire("BAG_UPDATE_DELAYED")
+    wow.runTimers()
+    assert(not toast.shown, "not for a copy you didn't need")
+    wow.bags[0][4] = nil
+    wow.fire("BAG_UPDATE_DELAYED")
+    wow.runTimers()
     -- Take off the worn cap into the bags: not gained.
     toast:Hide()
     wow.equipped[1] = nil

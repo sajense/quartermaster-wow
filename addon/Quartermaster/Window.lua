@@ -1126,7 +1126,10 @@ end
 
 function W:Select(slotID)
     self:FinishEditing()
-    self.enchantSlot = nil
+    if self.enchantSlot then
+        self.enchantSlot = nil
+        if self.frame then self.frame.search:SetText("") end    -- the enchant filter isn't a gear search
+    end
     self.slotID = slotID
     self.offset = 0
     self.tab = TAB_SLOT

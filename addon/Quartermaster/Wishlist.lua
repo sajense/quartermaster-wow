@@ -122,7 +122,7 @@ local STATUS = {
 function Wishlist:StatusText(status, from)
     local s = STATUS[status] or ""
     if status == "alt" then
-        s = s:format(from == "Warband bank" and "Warband bank" or QM:ShortName(from or "?"))
+        s = s:format(from == "Warband bank" and "Warband bank" or QM:ColoredName(from or "?"))
     end
     return s
 end
