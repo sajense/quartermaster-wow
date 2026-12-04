@@ -73,8 +73,8 @@ slots.
   plus alternatives per slot, notes per slot and its own focus stats.
 - **Stats planner:** item stats now vs with the plan (Forever's unified
   Hit, Expertise and the rest, with the game's own names). Set bonuses,
-  enchants, procs and situational bonuses aren't item stats, so they're
-  listed or left to the tooltip instead.
+  procs and situational bonuses aren't item stats, so they're listed or
+  left to the tooltip instead. Planned enchants are counted (see below).
 - **Progress** like the spreadsheet, on a bar in the experience bar's
   style: "11 / 17 planned items owned (65%)".
   A slot counts when you own its planned item: equipped, in your bags or
@@ -93,14 +93,21 @@ slots.
   vendor's gear, a quest's rewards, what you loot from a creature. Shared
   by all your characters; plus your own notes. `/qm sources` shows what's
   been learned. Gathered into a farm list.
-- **Enchants:** a small enchant slot beside each slot that takes one
+- **Enchants:** a small enchant slot on the outer side of each slot that takes one
   (back, chest, wrist, hands, feet, main and off hand). Click it to search
   that slot's enchants by name or stat, like gear, and pick one for the
   plan, from the game's own enchanting spells (looked up in the
   background like item names; no other add-on needed); the Stats tab
   counts it, replacing what's on the gear now (read from the item's
   tooltip). What an enchant gives is read from the game's own spell text
-  (English clients).
+  (English clients); procs and timed effects aren't counted.
+  Only enchants that fit the planned item are offered. With the
+  professions window open, an enchanter's known recipes are checked by the
+  game itself (`C_TradeSkillUI.IsEnchantTargetValid`) against the items
+  they own, and that verdict is kept. Otherwise the enchant's own name and
+  description decide: "Weapon" on any melee weapon, "2H Weapon" only on
+  two-handers, "Shield" only on shields. A planned enchant that no longer
+  fits is shown in red and not counted.
 - **On the map:** "Show on map" in the slot view (and `/qm map <item>`, or a
   Farm group) sets the game's own map pin on the source and shows the way:
   the dungeon's entrance for drops (from the game's map, matched by name

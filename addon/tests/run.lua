@@ -1675,6 +1675,27 @@ tests["enchants: read from the game's texts; planned ones replace the worn ones 
     assert(not okNow and why == "needs a two-handed weapon")
     local _, p = QM.Stats:Totals(QM.me)
     assert((p.ITEM_MOD_STRENGTH_SHORT or 0) < 15, "not counted while it doesn't fit")
+    -- The game's own check, read at the professions window, wins over the rule.
+    wow.equipped[16] = 130
+    QM.Inventory:ScanEquipped()
+    _G.ItemLocation = { CreateFromEquipmentSlot = function(_, slot) return { slot = slot } end,
+                        CreateFromBagAndSlot = function(_, bag, i) return { bag = bag, i = i } end }
+    _G.C_Item.GetItemGUID = function(loc) return "Item-" .. tostring(loc.slot or loc.i) end
+    _G.C_SpellBook = { IsSpellKnown = function(id) return id == 20034 or id == 7786 end }
+    local asked = {}
+    _G.C_TradeSkillUI = { IsEnchantTargetValid = function(id, guid)
+        asked[#asked + 1] = id .. "@" .. guid
+        return id ~= 20034                                 -- say the game refuses Crusader here
+    end, GetRecipeInfo = function() return nil end }
+    wow.fire("TRADE_SKILL_SHOW")
+    wow.runTimers()
+    assert(#asked == 2, "only recipes the character knows, on the item it owns")
+    local okC, whyC = E:Valid(QM.me, 16, 20034)
+    assert(not okC and whyC == "the game doesn't allow it on this item")
+    assert(not ids(E:ForSlot(QM.me, 16))[20034] and ids(E:ForSlot(QM.me, 16))[7786])
+    _G.C_TradeSkillUI, _G.C_SpellBook, _G.ItemLocation, _G.C_Item.GetItemGUID = nil, nil, nil, nil
+    wow.equipped[16] = nil
+    QM.Inventory:ScanEquipped()
     QM.Wishlist:Remove(QM.me, 130); QM.Wishlist:Remove(QM.me, 131)
     E:Set(QM.me, 16, nil)
     ITEMS[130], ITEMS[131] = nil, nil
