@@ -61,8 +61,8 @@ end
 -- so names that differ still match. Kept for the session once some are
 -- found; looked for again a minute later when none were.
 function Map:Entrances()
-    local e = self.entrances
-    if e and (e.count > 0 or GetTime() - e.at < 60) then return e end
+    local known = self.entrances
+    if known and (known.count > 0 or GetTime() - known.at < 60) then return known end
     local byName, byMap, byJournal, count = {}, {}, {}, 0
     if C_Map and C_EncounterJournal and C_EncounterJournal.GetDungeonEntrancesForMap then
         for _, mapID in ipairs(mapsToSearch()) do
