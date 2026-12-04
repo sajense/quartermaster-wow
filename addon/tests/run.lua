@@ -1651,16 +1651,16 @@ tests["enchants: read from the game's texts; planned ones replace the worn ones 
         [20034] = { "Enchant Weapon - Crusader", "Permanently enchant a melee weapon so that often when attacking "
                    .. "in melee it heals for 75 to 125 and increases Strength by 100 for 15 sec." },
     }
-    local getName, getDesc = C_Spell.GetSpellName, C_Spell.GetSpellDescription
-    C_Spell.GetSpellName = function(id) return more[id] and more[id][1] or getName(id) end
-    C_Spell.GetSpellDescription = function(id) return more[id] and more[id][2] or getDesc(id) end
+    local getName, getDesc = _G.C_Spell.GetSpellName, _G.C_Spell.GetSpellDescription
+    _G.C_Spell.GetSpellName = function(id) return more[id] and more[id][1] or getName(id) end
+    _G.C_Spell.GetSpellDescription = function(id) return more[id] and more[id][2] or getDesc(id) end
     E.scanned, E.byslot = false, nil
     E:Scan()
     wow.runTimers()
     ITEMS[130] = { name = "Short Sword", equipLoc = "INVTYPE_WEAPON", stats = {} }
     ITEMS[131] = { name = "Greataxe", equipLoc = "INVTYPE_2HWEAPON", stats = {} }
     QM.Wishlist:Add(QM.me, 130, 16)
-    local function ids(list) local t = {} for _, id in ipairs(list) do t[id] = true end return t end
+    local function ids(list) local set = {} for _, id in ipairs(list) do set[id] = true end return set end
     local mh = ids(E:ForSlot(QM.me, 16))
     assert(mh[20034] and not mh[7790], "one-hander: weapon enchants only")
     assert(not E:Set(QM.me, 16, 7790), "can't plan a 2H enchant on a one-hander")
