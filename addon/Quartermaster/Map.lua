@@ -125,11 +125,10 @@ local function journalID(name)
         or ids[norm(name:match("^(.-) %(") or "")]
 end
 
--- The zone an instance is in, from the Adventure Guide: the instance's own
--- map and its parent maps up to a zone. mapID, zone name.
-local function zoneOf(id)
-    local ok, areaMap = pcall(function() return select(7, EJ_GetInstanceInfo(id)) end)
-    local mapID = ok and areaMap
+-- The zone a map is in: the map and its parents up to a zone.
+-- mapID, zone name.
+local function zoneFrom(mapID)
+    if not (C_Map and C_Map.GetMapInfo) then return nil end
     for _ = 1, 6 do
         if not mapID or mapID == 0 then return nil end
         local okInfo, info = pcall(C_Map.GetMapInfo, mapID)
@@ -140,17 +139,46 @@ local function zoneOf(id)
     end
 end
 
+-- The zone an instance is in, from the Adventure Guide's instance map.
+local function zoneOf(id)
+    local ok, areaMap = pcall(function() return select(7, EJ_GetInstanceInfo(id)) end)
+    return zoneFrom(ok and areaMap or nil)
+end
+
+-- On a zone map: the link to the instance's map (the game's map links), or
+-- a point of interest of that name. x, y or nil.
+local function markOnZone(zone, uiMap, name)
+    if C_Map.GetMapLinksForMap and uiMap then
+        local ok, links = pcall(C_Map.GetMapLinksForMap, zone)
+        for _, l in ipairs(ok and links or {}) do
+            if l.linkedUiMapID == uiMap then return l.position:GetXY() end
+        end
+    end
+    if C_AreaPoiInfo and C_AreaPoiInfo.GetAreaPOIForMap and C_AreaPoiInfo.GetAreaPOIInfo and name then
+        local ok, ids = pcall(C_AreaPoiInfo.GetAreaPOIForMap, zone)
+        for _, id in ipairs(ok and ids or {}) do
+            local okInfo, info = pcall(C_AreaPoiInfo.GetAreaPOIInfo, zone, id)
+            if okInfo and info and info.name and norm(info.name) == norm(name) then return info.position:GetXY() end
+        end
+    end
+end
+
 -- A drop's place: the entrance (from the game's map data), else the zone
--- the instance is in (no pin; the map opens there).
-function Map:DropPlace(instance, instanceMap)
+-- the instance is in (no pin; the map opens there). The zone comes from the
+-- Adventure Guide, or from the instance's own map (AtlasLoot's map ID)
+-- and the game's map parents.
+function Map:DropPlace(instance, instanceMap, uiMap)
     local at = self:Entrance(instance, instanceMap)
     if at then return { at[1], at[2], at[3], instance .. " (entrance)" } end
     local id = journalID(instance)
-    if not id then return nil end
-    at = self:Entrances().byJournal[id]
+    at = id and self:Entrances().byJournal[id]
     if at then return { at[1], at[2], at[3], instance .. " (entrance)" } end
-    local zone, zoneName = zoneOf(id)
+    local zone, zoneName
+    if id then zone, zoneName = zoneOf(id) end
+    if not zone and uiMap then zone, zoneName = zoneFrom(uiMap) end
     if zone then
+        local x, y = markOnZone(zone, uiMap, instance)
+        if x then return { zone, x, y, instance .. " (entrance)" } end
         -- The zone's own entrances, asked directly.
         local ok, list = pcall(C_EncounterJournal.GetDungeonEntrancesForMap, zone)
         for _, e in ipairs(ok and list or {}) do
@@ -181,7 +209,7 @@ function Map:For(itemID)
             return { e.map[1], e.map[2], e.map[3], QM.Sources:Text(e) }
         end
         if e[1] == "drop" and e[3] then
-            local place = self:DropPlace(e[3], e[4])
+            local place = self:DropPlace(e[3], e[4], e[5])
             if place then return place end
         end
     end

@@ -44,8 +44,18 @@ function Sources:Entries(itemID)
     local out, seen = {}, {}
     local function add(e)
         local k = table.concat({ e[1] or "", e[2] or "", e[3] or "" }, "|")
-        if seen[k] then return end
-        seen[k] = true
+        local kept = seen[k]
+        if kept then
+            -- The same source again: keep what only this one knows
+            -- (AtlasLoot's instance and map IDs for a drop the guide found).
+            if kept[1] == "drop" then
+                if kept[4] == nil and e[4] ~= nil then kept[4] = e[4] end
+                if kept[5] == nil and e[5] ~= nil then kept[5] = e[5] end
+            end
+            return
+        end
+        if e[1] == "drop" then e = { e[1], e[2], e[3], e[4], e[5] } end   -- a copy: saved ones stay as they are
+        seen[k] = e
         out[#out + 1] = e
     end
     for _, d in ipairs(QM.db.drops and QM.db.drops[itemID] or {}) do add({ "drop", d.boss, d.instance }) end
