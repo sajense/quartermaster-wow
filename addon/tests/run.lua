@@ -1884,6 +1884,8 @@ tests["map: entrance not marked on the game's maps: the instance's zone from the
     assert(opened == 52, "opens Westfall's map")
     slash("map 140")
     has(printed(), "showing Westfall")
+    slash("mapinfo")
+    has(printed(), "map info: 3 maps")
     _G.C_Map, _G.C_EncounterJournal, _G.OpenWorldMap = nil, nil, nil
     _G.EJ_GetNumTiers, _G.EJ_SelectTier, _G.EJ_GetInstanceByIndex, _G.EJ_GetInstanceInfo = nil, nil, nil, nil
 end
