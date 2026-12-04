@@ -1493,7 +1493,13 @@ local function fakeAtlasLoot()
         GetNameForItemTable = function(self, i) return self.items[i].name end,
     } }
     local storage = {}
-    _G.AtlasLoot = { ItemDB = { Storage = storage }, Loader = {
+    _G.AtlasLoot = { ItemDB = { Storage = storage },
+        -- Crafting tables list recipe spells; 20500 makes item 105.
+        Data = { Profession = {
+            IsProfessionSpell = function(id) return id >= 20000 end,
+            GetCreatedItemID = function(id) return ({ [20500] = 105 })[id] end,
+        } },
+        Loader = {
         LoadAllModules = function()
             if loaded then return end
             loaded = true
@@ -1505,10 +1511,19 @@ local function fakeAtlasLoot()
             }
             storage.AtlasLootClassic_Crafting = {
                 Blacksmithing = setmetatable({ name = "Blacksmithing", items = {
-                    { name = "Armor", [1] = { { 1, 105 }, { 2, "ac123" } } },
+                    { name = "Armor", [1] = { { 1, 20500 }, { 2, "ac123" }, { 3, 20999 } } },
                 } }, content),
             }
         end } }
+end
+
+-- AtlasLoot's Enchanting table, as AtlasLootClassic_Crafting has it.
+local function storageEnchanting()
+    _G.AtlasLoot.ItemDB.Storage.AtlasLootClassic_Crafting = _G.AtlasLoot.ItemDB.Storage.AtlasLootClassic_Crafting or {}
+    _G.AtlasLoot.ItemDB.Storage.AtlasLootClassic_Crafting.Enchanting = { name = "Enchanting", items = {
+        { name = "Hand - Enhancements", [1] = { { 1, 20012 }, { 2, 20013 } } },
+        { name = "Feet - Enhancements", [1] = { { 1, 20020 } } },
+    } }
 end
 
 tests["atlasloot: sources from AtlasLoot's loot tables when it's installed"] = function()
@@ -1570,6 +1585,59 @@ tests["use equipped: a slot goes back to what's worn, the plan kept as an altern
     wow.click(slotButton(7))
     assert(not b.shown, "nothing equipped on the legs")
     assert(QM.Wishlist:UseEquipped(QM.me, 7) == nil)
+end
+
+tests["enchants: read from the game's texts; planned ones replace the worn ones in the stats"] = function()
+    local E
+    local QM = boot(nil, function()
+        wow.equipped[10] = 101
+        _G.C_TooltipInfo = { GetInventoryItem = function(_, slot)
+            if slot == 10 then return { lines = { { type = 15, leftText = "Enchanted: +5 Agility" } } } end
+            return { lines = {} }
+        end }
+        _G.C_Spell = {
+            GetSpellName = function(id) return ({ [20012] = "Enchant Gloves - Greater Agility",
+                [20013] = "Enchant Gloves - Greater Strength" })[id] end,
+            GetSpellDescription = function(id) return ({
+                [20012] = "Permanently enchant gloves to increase Agility by 7.",
+                [20013] = "Permanently enchant gloves to increase Strength by 7." })[id] end,
+            GetSpellTexture = function() return 135913 end,
+        }
+        fakeAtlasLoot()
+    end)
+    E = QM.Enchants
+    -- The text reader.
+    local t = E:Parse("Permanently enchant a cloak to give 70 additional armor.")
+    assert(t.RESISTANCE0_NAME == 70)
+    t = E:Parse("Permanently enchant chest armor to increase all stats by 3.")
+    assert(t.ITEM_MOD_STRENGTH_SHORT == 3 and t.ITEM_MOD_SPIRIT_SHORT == 3)
+    assert(E:Parse("+5 Agility").ITEM_MOD_AGILITY_SHORT == 5)
+    -- Worn now, and planned.
+    assert(E:CurrentText(QM.me, 10) == "+5 Agility")
+    local now, plan = QM.Stats:Totals(QM.me)
+    local agiNow = now.ITEM_MOD_AGILITY_SHORT
+    assert(plan.ITEM_MOD_AGILITY_SHORT == agiNow, "keep current: no change")
+    E:Set(QM.me, 10, 20013)
+    now, plan = QM.Stats:Totals(QM.me)
+    assert(plan.ITEM_MOD_AGILITY_SHORT == agiNow - 5 and plan.ITEM_MOD_STRENGTH_SHORT == 7, "replaced")
+    local change = QM.Sheet:GearChange(QM.me)
+    assert(change.agi == -5 and change.str == 7, "and on top of the character page")
+    E:Set(QM.me, 10, 0)
+    _, plan = QM.Stats:Totals(QM.me)
+    assert(plan.ITEM_MOD_AGILITY_SHORT == agiNow - 5, "no enchant: the worn one comes off")
+    -- In the window: the enchant slot beside Hands, its menu lists AtlasLoot's glove enchants.
+    storageEnchanting()
+    E.byslot = nil
+    slash("")
+    local b = wow.named.QuartermasterEnchant10
+    assert(b and b.shown)
+    wow.click(b)
+    wow.click(choiceRow("Enchant Gloves - Greater Agility"))
+    assert(E:Planned(QM.me, 10) == 20012)
+    wow.runScript(b, "OnEnter")
+    has(table.concat(wow.tip.lines, "\n"), "Planned: Enchant Gloves - Greater Agility (+7 Agility)")
+    assert(wow.named.QuartermasterEnchant1 == nil, "no enchant slot on the head")
+    _G.C_TooltipInfo, _G.C_Spell, _G.AtlasLoot = nil, nil, nil
 end
 
 tests["names: other characters in their class colour"] = function()

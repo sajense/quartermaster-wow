@@ -51,6 +51,18 @@ function AL:Load()
     end
 end
 
+-- A recipe spell's crafted item, from AtlasLoot's profession data; an ID
+-- that isn't a recipe spell is already an item.
+local function craftedItem(id)
+    local prof = _G.AtlasLoot and _G.AtlasLoot.Data and _G.AtlasLoot.Data.Profession
+    if not (prof and prof.IsProfessionSpell and prof.GetCreatedItemID) then return nil end
+    local ok, isSpell = pcall(prof.IsProfessionSpell, id)
+    if not ok then return nil end
+    if not isSpell then return id end
+    local ok2, item = pcall(prof.GetCreatedItemID, id)
+    return ok2 and item or nil
+end
+
 -- Count the tables AtlasLoot has loaded, to notice when more arrive.
 local function contentCount(store)
     local n = 0
@@ -86,6 +98,11 @@ function AL:Index()
                                 if type(diff) == "number" and type(list) == "table" then
                                     for _, e in ipairs(list) do
                                         local itemID = type(e) == "table" and e[2]
+                                        -- Crafting tables list the recipe's spell, not the item:
+                                        -- AtlasLoot knows the item it makes (none for enchants).
+                                        if kind == "crafted" and type(itemID) == "number" then
+                                            itemID = craftedItem(itemID)
+                                        end
                                         if type(itemID) == "number" and itemID > 0 then
                                             local entry = { kind, who, place }
                                             if kind == "crafted" or kind == "reputation"

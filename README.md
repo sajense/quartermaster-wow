@@ -93,6 +93,12 @@ slots.
   vendor's gear, a quest's rewards, what you loot from a creature. Shared
   by all your characters; plus your own notes. `/qm sources` shows what's
   been learned. Gathered into a farm list.
+- **Enchants:** a small enchant slot beside each slot that takes one
+  (back, chest, wrist, hands, feet, main and off hand). Choose the enchant
+  for the plan from AtlasLoot's Enchanting list (AtlasLoot Classic Forever
+  needed for the list); the Stats tab counts it, replacing what's on the
+  gear now (read from the item's tooltip). What an enchant gives is read
+  from the game's own spell text (English clients).
 - **On the map:** "Show on map" in the slot view (and `/qm map <item>`, or a
   Farm group) sets the game's own map pin on the source and shows the way:
   the dungeon's entrance for drops (from the game's map), or where you saw

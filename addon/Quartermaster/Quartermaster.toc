@@ -28,6 +28,7 @@ Search.lua
 Sources.lua
 Compare.lua
 Stats.lua
+Enchants.lua
 Hit.lua
 Sheet.lua
 Farm.lua
