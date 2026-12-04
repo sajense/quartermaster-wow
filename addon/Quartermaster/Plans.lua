@@ -17,7 +17,9 @@
 local _, QM = ...
 local Plans = QM:RegisterModule("Plans", {})
 
-local DEFAULT_NAME = "Main"
+-- A character's first plan is named after it ("Agas"); more plans get a
+-- number ("Agas 2"). Plans named before that keep their names.
+local DEFAULT_NAME = "Plan"
 
 local function newPlan(name)
     return { name = name or DEFAULT_NAME, slots = {}, notes = {}, focus = {} }
@@ -26,13 +28,15 @@ Plans.newPlan = newPlan
 
 -- The plan list of a record, made (and moved over from 0.1's single
 -- wishlist) on first use.
-local function plansOf(c)
+local function plansOf(c, key)
+    local first = key and QM:ShortName(key) or nil
     if not c.plans then
-        c.plans = { newPlan() }
+        c.plans = { newPlan(first) }
         if c.wish then c.plans[1].slots = c.wish end
     end
     c.wish = nil
-    if #c.plans == 0 then c.plans[1] = newPlan() end
+    if #c.plans == 0 then c.plans[1] = newPlan(first) end
+    c.plans[1].name = c.plans[1].name or first
     for _, p in ipairs(c.plans) do
         p.slots, p.notes, p.focus = p.slots or {}, p.notes or {}, p.focus or {}
     end
@@ -44,13 +48,13 @@ end
 function Plans:List(key)
     local c = QM.db.chars[key]
     if not c then return {} end
-    return plansOf(c)
+    return plansOf(c, key)
 end
 
 function Plans:ActiveIndex(key)
     local c = QM.db.chars[key]
     if not c then return 1 end
-    plansOf(c)
+    plansOf(c, key)
     return c.activePlan
 end
 
@@ -61,7 +65,7 @@ function Plans:Active(key, noCreate)
         if noCreate then return nil end
         c = QM:Char(key)
     end
-    return plansOf(c)[c.activePlan]
+    return plansOf(c, key)[c.activePlan]
 end
 
 function Plans:Slots(key)
@@ -72,7 +76,7 @@ local function changed(key) QM:Fire("WISHLIST_CHANGED", key) end
 
 function Plans:SetActive(key, index)
     local c = QM:Char(key)
-    if plansOf(c)[index] then
+    if plansOf(c, key)[index] then
         c.activePlan = index
         changed(key)
     end
@@ -98,7 +102,7 @@ end
 -- now, a starting point to change) or "copy" (of the active plan).
 function Plans:New(key, name, from)
     local c = QM:Char(key)
-    local plans = plansOf(c)
+    local plans = plansOf(c, key)
     local plan
     if from == "copy" then
         local active = plans[c.activePlan]
@@ -107,7 +111,7 @@ function Plans:New(key, name, from)
     else
         plan = newPlan()
     end
-    plan.name = uniqueName(plans, name or "Plan")
+    plan.name = uniqueName(plans, name or QM:ShortName(key))
     if from == "equipped" then
         for _, s in ipairs(QM.Slots.list) do
             local id = c.equipped and c.equipped[s.id]
@@ -121,7 +125,7 @@ function Plans:New(key, name, from)
 end
 
 function Plans:Rename(key, index, name)
-    local plans = plansOf(QM:Char(key))
+    local plans = plansOf(QM:Char(key), key)
     name = name and name:match("^%s*(.-)%s*$")
     if not plans[index] or not name or name == "" then return false end
     if plans[index].name == name then return true end
@@ -135,10 +139,10 @@ end
 -- Delete a plan; a character always keeps one.
 function Plans:Delete(key, index)
     local c = QM:Char(key)
-    local plans = plansOf(c)
+    local plans = plansOf(c, key)
     if not plans[index] then return false end
     table.remove(plans, index)
-    if #plans == 0 then plans[1] = newPlan() end
+    if #plans == 0 then plans[1] = newPlan(QM:ShortName(key)) end
     if c.activePlan >= index then c.activePlan = math.max(1, c.activePlan - 1) end
     changed(key)
     return true

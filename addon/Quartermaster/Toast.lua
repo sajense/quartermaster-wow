@@ -67,13 +67,13 @@ function Toast:Message(itemID)
         if w.key ~= QM.me and not alt then alt = w end
     end
     local w = mine or alt
-    local rank = w.rank == 1 and "planned" or ("alternative " .. (w.rank - 1))
+    local rank = w.rank == 1 and "" or (", alternative " .. (w.rank - 1))
     local text
     if mine then
-        text = string.format("%s, %s", QM.Slots:Name(w.slotID), rank)
-        if alt then text = text .. string.format(" · also planned by %s", QM:ColoredName(alt.key)) end
+        text = QM.Slots:Name(w.slotID) .. rank
+        if alt then text = text .. string.format(" · Also planned by %s", QM:ColoredName(alt.key)) end
     else
-        text = string.format("For %s: %s, %s. Send it on.", QM:ColoredName(w.key), QM.Slots:Name(w.slotID), rank)
+        text = string.format("Planned by %s: %s%s", QM:ColoredName(w.key), QM.Slots:Name(w.slotID), rank)
     end
     return text, w
 end
@@ -85,7 +85,7 @@ function Toast:Show(itemID)
     local f = self:Build()
     local name, link, quality = C_Item.GetItemInfo(itemID)
     f.icon:SetTexture(C_Item.GetItemIconByID(itemID))
-    f.title:SetText("Planned item!")
+    f.title:SetText("Planned item received")
     f.name:SetText(name or ("Item " .. itemID))
     local r, g, b = C_Item.GetItemQualityColor(quality or 1)
     f.name:SetTextColor(r or 1, g or 1, b or 1)

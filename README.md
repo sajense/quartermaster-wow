@@ -41,8 +41,8 @@ works with a gamepad in Forever's gamepad mode too.
 - **Stats tab:** laid out like the character page's stats (Weapons,
   Primary Attributes, Modifiers, Defense, with the page's own category
   bars and lines), each stat now, with the plan, and the change. First your hit chance, now and with the plan, against a
-  target you choose ("Ranged hit 5.0% now, 7.0% planned · 1.0% to go
-  (target 8.0%)"). Read from the game like the character sheet does, so
+  target you choose; the planned value turns orange below the target and
+  green once it's reached. Read from the game like the character sheet does, so
   talents, race and buffs count; the tooltip splits gear from talents and
   shows Blizzard's hit cap note. Targets follow the attack type (spells
   4% / 17%, melee and ranged 5% / 8%, per the WoW Forever guides); melee
@@ -68,13 +68,15 @@ slots.
 
 ## Features
 
-- **Plans per character:** several named plans, each with a planned item
+- **Plans per character:** several named plans (the first is named after
+  the character, more get a number: "Agas 2"), each with a planned item
   plus alternatives per slot, notes per slot and its own focus stats.
 - **Stats planner:** item stats now vs with the plan (Forever's unified
   Hit, Expertise and the rest, with the game's own names). Set bonuses,
   enchants, procs and situational bonuses aren't item stats, so they're
   listed or left to the tooltip instead.
-- **Progress** like the spreadsheet: "11 of 17 planned items owned (65%)".
+- **Progress** like the spreadsheet, on a bar in the experience bar's
+  style: "11 / 17 planned items owned (65%)".
   A slot counts when you own its planned item: equipped, in your bags or
   in your bank.
 - **Search** by name, item link or ID. Boss drops come from the game's
@@ -98,14 +100,14 @@ slots.
 - **Right-click a slot on the game's character page** to open Quartermaster
   on that slot; the slot's tooltip shows what's planned there.
 - **Toast when you get a planned item** (looted, bought, from the mail),
-  for you or for an alt ("For Tank: Back. Send it on."). Click it to open
+  for you or for an alt ("Planned by <character>: Back", the name in its class colour). Click it to open
   that slot.
 - **Can I use it?** For the character you're logged in as, the game says
   (weapon skills not learned yet included); for others, the class's armor
   and weapon types. Too low a level isn't "can't use": it shows the level.
 - **Alts and BoE gear:** every character's plans and gear are saved
   account-wide.
-  - Item tooltips say who planned it: "Planned by Tank (Prot): Back".
+  - Item tooltips say who planned it: "Planned by <character> (<plan>): Back".
   - Unbound gear another character wants, and how to send it (mail
     within the same ruleset and faction, otherwise the Warband bank).
 - **Share** a plan as text: `/qm export`, then `/qm import <text>` on

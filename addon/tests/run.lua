@@ -400,7 +400,7 @@ tests["slash commands run end to end"] = function()
     slash("where 101")
     has(printed(), "Quest in Dire Maul")
     slash("where 104")
-    has(printed(), "no source known")
+    has(printed(), "source unknown")
     slash("export")
     has(printed(), "QM1;")
     slash("import QM1;11:104")
@@ -605,7 +605,8 @@ tests["window: slots show pick, status, backups and progress"] = function()
     assert(slotItem(7) == nil and legs.iconTexture:find("LegsSlot"))
     wow.runScript(slotButton(11), "OnEnter")
     has(table.concat(wow.tip.lines, "\n"), "needed")
-    assert(win().progress.text == "2 of 3 planned items owned · 67%", win().progress.text)
+    assert(win().progress.text == "2 / 3 planned items owned (67%)", win().progress.text)
+    assert(win().bar.pips[1].shown and win().bar.pips[2].shown and not win().bar.pips[3], "a notch between items")
     assert(math.abs(win().bar.value - 2 / 3) < 0.01)
 end
 
@@ -638,7 +639,7 @@ tests["window: slot info shows where to get it and stat changes"] = function()
     assert(info:find("Quest in Dire Maul", 1, true))
     assert(info:find("+15 Agility", 1, true), info)
     wow.click(slotButton(7))
-    assert(win().info.text:find("Nothing planned for this slot", 1, true))
+    assert(win().info.text:find("No item planned for this slot", 1, true))
 end
 
 tests["window: search fills the list; click adds the pick, right-click a backup"] = function()
@@ -740,7 +741,7 @@ tests["window: alts view lists BoE gear and redraws when bags change"] = functio
     assert(not row(1).shown)
     wow.bags[0] = { [1] = { itemID = 105 } }
     wow.fire("BAG_UPDATE_DELAYED")
-    assert(row(1).shown and row(1).sub.text:find("for Huntress, Back (planned) by mail", 1, true))
+    assert(row(1).shown and row(1).sub.text:find("For Huntress: Back (planned), by mail", 1, true))
     wow.click(wow.named.QuartermasterFrameTab2)
     assert(win().heading.text == "Head")
 end
@@ -757,7 +758,7 @@ tests["window: hovering a slot shows the item, where to get it and wanted-by"] =
     has(text, "Quest in Dire Maul")
     has(text, "+15 Agility")
     wow.runScript(slotButton(7), "OnEnter")
-    has(table.concat(wow.tip.lines, "\n"), "Nothing planned yet")
+    has(table.concat(wow.tip.lines, "\n"), "No item planned")
 end
 
 tests["window: scrolls long lists with the mouse wheel"] = function()
@@ -795,7 +796,7 @@ end
 tests["plans: an old wishlist becomes the first plan"] = function()
     local QM = boot({ chars = { ["Huntress-Stormwind"] = { wish = { [1] = { 101, 102 } } } } })
     local plans = QM.Plans:List(QM.me)
-    assert(#plans == 1 and plans[1].name == "Main")
+    assert(#plans == 1 and plans[1].name == "Huntress")
     assert(QM.Wishlist:Get(QM.me, 1)[2] == 102)
     assert(QM.db.chars[QM.me].wish == nil)
 end
@@ -820,7 +821,8 @@ tests["plans: new from equipped, copy, switch, rename, delete"] = function()
     assert(#P:List(QM.me) == 2 and P:ActiveIndex(QM.me) == 1)
     P:Delete(QM.me, 1)
     P:Delete(QM.me, 1)
-    assert(#P:List(QM.me) == 1 and P:Active(QM.me).name == "Main", "always one plan left")
+    assert(#P:List(QM.me) == 1 and P:Active(QM.me).name == "Huntress",
+        "always one plan left, named after the character")
 end
 
 tests["plans: tooltips and BoE matching look at every plan"] = function()
@@ -908,10 +910,11 @@ end
 
 -- Window: plans, stats, farm, notes ------------------------------------------------
 
-local function choiceRow(text)
+local function choiceRow(text, exact)
     for i = 1, 14 do
         local r = wow.named["QuartermasterChoiceRow" .. i]
-        if r and r.shown and r.text.text and r.text.text:find(text, 1, true) then return r end
+        local t = r and r.shown and r.text.text
+        if t and ((exact and t == text) or (not exact and t:find(text, 1, true))) then return r end
     end
     error("no menu row " .. text)
 end
@@ -920,22 +923,22 @@ tests["window: plan menu makes a plan from equipped gear and renames it"] = func
     local QM = boot(nil, function() wow.equipped[1] = 102 end)
     QM.Wishlist:Add(QM.me, 101)
     slash("")
-    assert(win().plan.text == "Plan: Main")
+    assert(win().plan.text == "Plan: Huntress", "the first plan is named after the character")
     wow.click(win().plan)
     wow.click(choiceRow("New plan from equipped gear"))
     local box = wow.named.QuartermasterPlanName
-    assert(box.text == "From equipped gear" and win().plan.text == "", "the box, not the button text underneath")
+    assert(box.text == "Huntress 2" and not win().plan.shown, "the name box takes the button's place")
     assert(slotItem(1) == 102)
     assert(box.shown and box:HasFocus(), "asks for a name")
     box:SetText("Today")
     wow.runScript(box, "OnEnterPressed")
-    assert(win().plan.text == "Plan: Today" and not box.shown)
+    assert(win().plan.text == "Plan: Today" and not box.shown and win().plan.shown)
     wow.click(win().plan)
-    wow.click(choiceRow("Main"))
+    wow.click(choiceRow("Huntress", true))
     assert(slotItem(1) == 101)
     wow.click(win().plan)
     wow.click(choiceRow("Delete this plan"))
-    wow.click(choiceRow("Yes, delete Main"))
+    wow.click(choiceRow("Yes, delete Huntress"))
     assert(win().plan.text == "Plan: Today" and #QM.Plans:List(QM.me) == 1)
 end
 
@@ -995,7 +998,7 @@ tests["commands: plans, plan, stats"] = function()
     QM.Plans:New(QM.me, "Tank")
     slash("plans")
     has(printed(), "2. Tank (active)")
-    slash("plan main")
+    slash("plan huntress")
     assert(QM.Plans:ActiveIndex(QM.me) == 1)
     slash("plan 9")
     has(printed(), "no plan 9")
@@ -1054,7 +1057,7 @@ tests["rename: clicking away cancels, Enter saves"] = function()
     local box = wow.named.QuartermasterPlanName
     box:SetText("Nope")
     wow.click(slotButton(1))
-    assert(not box.shown and QM.Plans:Active(QM.me).name == "Main")
+    assert(not box.shown and QM.Plans:Active(QM.me).name == "Huntress")
 end
 
 tests["tooltips follow plan changes (who-wants cache)"] = function()
@@ -1329,7 +1332,7 @@ tests["window: search shows how far item names are learned"] = function()
     QM.db.index.cursor = 250
     QM.Index.MAX_ID = 1000
     local text = QM.Window:SearchInfo()
-    assert(text:find("Learning item names: 25%", 1, true), text)
+    assert(text:find("Item names are still loading: 25%", 1, true), text)
     QM.db.index.cursor = 1000
     assert(QM.Window:SearchInfo() == "")
 end
@@ -1599,7 +1602,7 @@ tests["character page: right-click a slot opens Quartermaster on it; tooltip say
     local text = table.concat(wow.tip.lines, "\n")
     has(text, "Planned: ")
     has(text, "Cape of the Black Baron")
-    has(text, "Right-click: plan this slot")
+    has(text, "Right-click: Plan this slot")
     QM.db.settings.slotClick = false
     win():Hide()
     wow.runScript(_G.CharacterBackSlot, "OnClick", "RightButton")
@@ -1623,8 +1626,8 @@ tests["toast: getting a planned item, for you or an alt; not when equipping"] = 
     wow.runTimers()
     toast = wow.named.QuartermasterToast
     assert(toast and toast.name.text == "Backwood Helm")
-    has(toast.text.text, "Head, planned")
-    has(printed(), "Head, planned")
+    assert(toast.text.text == "Head", toast.text.text)
+    has(printed(), "Backwood Helm")
     -- Take off the worn cap into the bags: not gained.
     toast:Hide()
     wow.equipped[1] = nil
@@ -1638,7 +1641,7 @@ tests["toast: getting a planned item, for you or an alt; not when equipping"] = 
     wow.bags[0][3] = { itemID = 105 }
     wow.fire("BAG_UPDATE_DELAYED")
     wow.runTimers()
-    has(toast.text.text, "For Tank: Back, planned. Send it on.")
+    has(toast.text.text, "Planned by Tank: Back")
     assert(not toast.shown, "gone after a few seconds")
     QM.Toast:Show(105)
     wow.click(toast)
@@ -1682,9 +1685,9 @@ tests["map: dungeon entrances and places seen in game; the game's own map pin"] 
     opened = nil
     wow.click(button)
     assert(opened == nil, "gamepad mode: the player opens the map")
-    has(printed(), "Open your map to see it")
+    has(printed(), "Open the world map to see it")
     _G.InputUtil = nil
-    has(printed(), "map pin: Deadmines (entrance)")
+    has(printed(), "Map pin placed: Deadmines (entrance)")
     wow.click(slotButton(7))
     assert(not button.shown, "nothing planned there")
     _G.C_Map, _G.C_EncounterJournal, _G.UiMapPoint, _G.C_SuperTrack, _G.OpenWorldMap = nil, nil, nil, nil, nil
@@ -1707,7 +1710,7 @@ tests["usable: class armor and weapon types, the game's answer, and level"] = fu
     local ok, why = QM.Usable:Check(QM.me, 161)
     assert(not ok and why == "Wands", "warriors can't use wands")
     ok, why = QM.Usable:Check(QM.me, 162)
-    assert(not ok and why == "Guns: not learned yet", "the game says not yet")
+    assert(not ok and why == "Guns: skill not learned", "the game says not yet")
     assert(QM.Usable:Check(QM.me, 163) and QM.Usable:TooLow(QM.me, 163) == 65, "too low isn't can't-use")
     -- In the window: red, last, and said why.
     slash("")

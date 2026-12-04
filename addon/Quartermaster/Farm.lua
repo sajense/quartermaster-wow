@@ -10,7 +10,7 @@
 local _, QM = ...
 local Farm = QM:RegisterModule("Farm", {})
 
-local UNKNOWN = "Source not known yet"
+local UNKNOWN = "Unknown source"
 local ON_ALTS = "On your other characters"
 
 -- Where an item comes from, as a group title and a detail line.
