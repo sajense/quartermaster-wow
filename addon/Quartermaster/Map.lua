@@ -180,11 +180,13 @@ function Map:DropPlace(instance, instanceMap, uiMap)
         local x, y = markOnZone(zone, uiMap, instance)
         if x then return { zone, x, y, instance .. " (entrance)" } end
         -- The zone's own entrances, asked directly.
-        local ok, list = pcall(C_EncounterJournal.GetDungeonEntrancesForMap, zone)
-        for _, e in ipairs(ok and list or {}) do
-            if e.journalInstanceID == id then
-                local x, y = e.position:GetXY()
-                return { zone, x, y, instance .. " (entrance)" }
+        if id and C_EncounterJournal and C_EncounterJournal.GetDungeonEntrancesForMap then
+            local ok, list = pcall(C_EncounterJournal.GetDungeonEntrancesForMap, zone)
+            for _, e in ipairs(ok and list or {}) do
+                if e.journalInstanceID == id then
+                    local ex, ey = e.position:GetXY()
+                    return { zone, ex, ey, instance .. " (entrance)" }
+                end
             end
         end
         return { zone, nil, nil, instance .. ", " .. (zoneName or "?"), zoneOnly = zoneName or "?" }
