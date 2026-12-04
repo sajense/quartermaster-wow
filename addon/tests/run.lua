@@ -1639,7 +1639,45 @@ tests["enchants: read from the game's texts; planned ones replace the worn ones 
     assert(win().heading.text == "Enchant: Hands")
     assert(row(1).item.name == "Keep current enchant")
     assert(row(2).item.name == "No enchant" and row(2).item.picked, "set above")
-    assert(#shownRows() == 5)
+    assert(#shownRows() == 2, "like the gear search: nothing listed until you type")
+    typeSearch("agi")
+    assert(#shownRows() == 4)
+    -- Weapon enchants follow the weapon: no 2H enchant on a one-hander.
+    local more = {
+        [7745] = { "Enchant 2H Weapon - Minor Impact", "+2 damage." },
+        [7786] = { "Enchant Weapon - Minor Beastslayer", "+2 damage to beasts." },
+        [7790] = { "Enchant 2H Weapon - Lesser Strength",
+                   "Permanently enchant a two-handed melee weapon to increase Strength by 15." },
+        [20034] = { "Enchant Weapon - Crusader", "Permanently enchant a melee weapon so that often when attacking "
+                   .. "in melee it heals for 75 to 125 and increases Strength by 100 for 15 sec." },
+    }
+    local getName, getDesc = C_Spell.GetSpellName, C_Spell.GetSpellDescription
+    C_Spell.GetSpellName = function(id) return more[id] and more[id][1] or getName(id) end
+    C_Spell.GetSpellDescription = function(id) return more[id] and more[id][2] or getDesc(id) end
+    E.scanned, E.byslot = false, nil
+    E:Scan()
+    wow.runTimers()
+    ITEMS[130] = { name = "Short Sword", equipLoc = "INVTYPE_WEAPON", stats = {} }
+    ITEMS[131] = { name = "Greataxe", equipLoc = "INVTYPE_2HWEAPON", stats = {} }
+    QM.Wishlist:Add(QM.me, 130, 16)
+    local function ids(list) local t = {} for _, id in ipairs(list) do t[id] = true end return t end
+    local mh = ids(E:ForSlot(QM.me, 16))
+    assert(mh[20034] and not mh[7790], "one-hander: weapon enchants only")
+    assert(not E:Set(QM.me, 16, 7790), "can't plan a 2H enchant on a one-hander")
+    assert(next(E:Stats(20034)) == nil, "Crusader is a proc: not counted")
+    QM.Wishlist:Add(QM.me, 131, 16)
+    assert(ids(E:ForSlot(QM.me, 16))[7790], "two-hander: 2H enchants too")
+    assert(E:Set(QM.me, 16, 7790))
+    local ok = E:Valid(QM.me, 17, 7786)
+    assert(not ok, "a two-hander leaves nothing to enchant in the off hand")
+    QM.Wishlist:Add(QM.me, 130, 16)               -- back to the one-hander: the 2H enchant no longer counts
+    local okNow, why = E:Valid(QM.me, 16, 7790)
+    assert(not okNow and why == "needs a two-handed weapon")
+    local _, p = QM.Stats:Totals(QM.me)
+    assert((p.ITEM_MOD_STRENGTH_SHORT or 0) < 15, "not counted while it doesn't fit")
+    QM.Wishlist:Remove(QM.me, 130); QM.Wishlist:Remove(QM.me, 131)
+    E:Set(QM.me, 16, nil)
+    ITEMS[130], ITEMS[131] = nil, nil
     typeSearch("strength")                            -- by name or stat
     assert(#shownRows() == 3 and row(3).item.name == "Enchant Gloves - Greater Strength")
     has(row(3).sub.text, "+7 Strength")

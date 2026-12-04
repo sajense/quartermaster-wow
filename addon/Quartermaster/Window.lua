@@ -32,11 +32,14 @@
 local _, QM = ...
 local W = QM:RegisterModule("Window", {})
 
-local WIDTH, HEIGHT = 880, 560
+local WIDTH, HEIGHT = 928, 560
 local LEFT_X = 22
-local DOLL_W = 340           -- the character page: slots around the model
+local DOLL_W = 388           -- the character page: slots around the model
 local ICON, ICON_STEP = 40, 45
 local INSET = 11             -- slots sit this far inside the character page's frame
+local ENCHANT = 18           -- the small enchant slots, on the outer side of the gear slots
+local ENCHANT_GAP = 4
+local SIDE = INSET + ENCHANT + ENCHANT_GAP + 2   -- side columns: room for the enchant slots
 -- The window's grey top bar (y -22 to -60) holds the character and plan
 -- buttons and the search box; everything else sits in the main box below it.
 local TOP_BAR_Y = -31        -- buttons and boxes in the top bar
@@ -280,9 +283,9 @@ function W:SlotPoint(col, row)
     local rightRows = #self.COLUMNS[2]
     if col == 1 then
         -- Same spacing as the right column, from the top, like the game's page.
-        return LEFT_X + INSET, SLOTS_Y - (row - 1) * ICON_STEP
+        return LEFT_X + SIDE, SLOTS_Y - (row - 1) * ICON_STEP
     elseif col == 2 then
-        return LEFT_X + DOLL_W - ICON - INSET, SLOTS_Y - (row - 1) * ICON_STEP
+        return LEFT_X + DOLL_W - ICON - SIDE, SLOTS_Y - (row - 1) * ICON_STEP
     end
     local n = #self.COLUMNS[3]
     local x0 = LEFT_X + (DOLL_W - n * ICON - (n - 1) * 10) / 2
@@ -340,15 +343,14 @@ end
 
 -- A small enchant slot beside each enchantable gear slot: the planned
 -- enchant (or what's on the gear now), click to choose.
-local ENCHANT = 18
 function W:BuildEnchant(f, slot, col)
     local e = CreateFrame("Button", "QuartermasterEnchant" .. slot.slotID, f)
     e:SetSize(ENCHANT, ENCHANT)
     e:SetFrameLevel(slot:GetFrameLevel())
     if col == 1 then
-        e:SetPoint("BOTTOMLEFT", slot, "BOTTOMRIGHT", 5, 1)
+        e:SetPoint("BOTTOMRIGHT", slot, "BOTTOMLEFT", -ENCHANT_GAP, 1)     -- outer side
     elseif col == 2 then
-        e:SetPoint("BOTTOMRIGHT", slot, "BOTTOMLEFT", -5, 1)
+        e:SetPoint("BOTTOMLEFT", slot, "BOTTOMRIGHT", ENCHANT_GAP, 1)
     else
         e:SetPoint("BOTTOM", slot, "TOP", 0, 5)
     end
@@ -380,8 +382,12 @@ function W:EnchantTooltip(btn)
     local p = E:Planned(key, slotID)
     if p ~= nil then
         local summary = E:Summary(E:Stats(p))
+        local ok, why = E:Valid(key, slotID, p)
         GameTooltip:AddLine("Planned: " .. E:Name(p) .. (summary ~= "" and (" (" .. summary .. ")") or ""),
-            0.13, 1, 0.13, true)
+            ok and 0.13 or 1, ok and 1 or 0.13, 0.13, true)
+        if not ok then
+            GameTooltip:AddLine("Can't be applied: " .. why .. ". Not counted in the stats.", 1, 0.13, 0.13, true)
+        end
     end
     if #E:For(slotID) == 0 then
         local why = E.scanning and "The list of enchants is still loading." or "No enchants found for this slot."
@@ -398,10 +404,15 @@ function W:DrawEnchants()
         local p = QM.Enchants:Planned(self.key, slotID)
         local now = QM.Enchants:CurrentText(self.key, slotID)
         if p and p ~= 0 then
+            local ok = QM.Enchants:Valid(self.key, slotID, p)
             e.icon:SetTexture(QM.Enchants:Icon(p))
-            e.icon:SetDesaturated(false)
+            e.icon:SetDesaturated(not ok)
             e.icon:SetAlpha(1)
-            e.border:SetVertexColor(0.13, 1, 0.13)            -- planned
+            if ok then
+                e.border:SetVertexColor(0.13, 1, 0.13)        -- planned
+            else
+                e.border:SetVertexColor(1, 0.13, 0.13)        -- planned, but doesn't fit the item
+            end
         elseif now and p == nil then
             e.icon:SetTexture(136244)                          -- an enchant on the gear now
             e.icon:SetDesaturated(false)
@@ -447,8 +458,8 @@ end
 -- buttons. Only for the character you're logged in as: the game can't
 -- show another one.
 function W:BuildModel(f)
-    local x1 = LEFT_X + INSET + ICON + 26           -- clear of the enchant slots
-    local w = DOLL_W - 2 * (ICON + INSET) - 52
+    local x1 = LEFT_X + SIDE + ICON + 8
+    local w = DOLL_W - 2 * (SIDE + ICON + 8)
     local h = #self.COLUMNS[2] * ICON_STEP - 40
     local m = CreateFrame("ModelScene", "QuartermasterModel", f, "PanningModelSceneMixinTemplate")
     m:SetPoint("TOPLEFT", x1, SLOTS_Y)
@@ -1110,10 +1121,12 @@ function W:EnchantItems()
           sub = "Takes the current enchant off in the plan",
           onClick = function() E:Set(key, slotID, 0) end },
     }
-    for _, spellID in ipairs(E:For(slotID)) do
+    -- Like the gear search: results once you type.
+    if #filter < 2 then return items end
+    for _, spellID in ipairs(E:ForSlot(key, slotID)) do
         local name = E:Name(spellID)
         local summary = E:Summary(E:Stats(spellID))
-        if filter == "" or name:lower():find(filter, 1, true) or summary:lower():find(filter, 1, true) then
+        if name:lower():find(filter, 1, true) or summary:lower():find(filter, 1, true) then
             items[#items + 1] = {
                 custom = true, spellID = spellID, icon = E:Icon(spellID), name = name, picked = planned == spellID,
                 sub = summary ~= "" and ("|cff20ff20" .. summary .. "|r") or "Effect not counted in the stats",
@@ -1282,8 +1295,10 @@ function W:SlotInfo()
     local enchant = QM.Enchants.SLOTS[self.slotID] and QM.Enchants:Planned(self.key, self.slotID)
     if enchant ~= nil then
         local summary = QM.Enchants:Summary(QM.Enchants:Stats(enchant))
+        local ok, why = QM.Enchants:Valid(self.key, self.slotID, enchant)
         lines[#lines + 1] = GOLD .. "Enchant:|r " .. QM.Enchants:Name(enchant)
             .. (summary ~= "" and (" (" .. summary .. ")") or "")
+            .. (ok and "" or (" |cffff2020(can't be applied: " .. why .. ")|r"))
     end
     local sources = QM.Sources:Get(bis)
     if #sources > 0 then
@@ -1373,7 +1388,11 @@ function W:GearItems()
                 needed[#needed + 1] = item
             end
             local enchant = QM.Enchants.SLOTS[slotID] and QM.Enchants:Planned(self.key, slotID)
-            if enchant and enchant ~= 0 then item.sub = item.sub .. " · " .. QM.Enchants:Name(enchant) end
+            if enchant and enchant ~= 0 then
+                local ok = QM.Enchants:Valid(self.key, slotID, enchant)
+                local name = QM.Enchants:Name(enchant)
+                item.sub = item.sub .. " · " .. (ok and name or ("|cffff2020" .. name .. "|r"))
+            end
         end
     end
     for _, it in ipairs(done) do needed[#needed + 1] = it end
@@ -1679,7 +1698,7 @@ function W:DrawStats()
         lines[#lines + 1] = "|cff999999Gear only until " .. QM:ShortName(self.key)
             .. " logs in once (out of combat) to read the character page.|r"
     end
-    lines[#lines + 1] = "|cff999999Not counted: set bonuses, enchants, procs, and talents that raise a "
+    lines[#lines + 1] = "|cff999999Not counted: set bonuses, procs (also from enchants), and talents that raise a "
         .. "stat by a %.|r"
     f.info:ClearAllPoints()
     f.info:SetPoint("TOPLEFT", RIGHT_X + 4, STATS_TOP - used - 8)
@@ -1750,8 +1769,10 @@ function W:Refresh()
         self.items = self:EnchantItems()
         f.heading:SetText("Enchant: " .. slotName)
         f.info:SetText(QM.Enchants.scanning and "|cff999999The list of enchants is still loading.|r"
-            or "|cff999999Type to filter by name or stat. Click an enchant to plan it; "
-                .. "select a gear slot to go back.|r")
+            or ((#(f.search:GetText() or "") < 2)
+                and "|cff999999Search by name or stat, for example \"Strength\" or \"Crusader\". "
+                    .. "Select a gear slot to go back.|r"
+                or "|cff999999Click an enchant to plan it. Select a gear slot to go back.|r"))
     elseif searching then
         self.items = self:SearchItems()
         local where = QM.db.settings.searchSlotOnly and (" for " .. slotName) or ""
