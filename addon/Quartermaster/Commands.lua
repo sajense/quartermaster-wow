@@ -138,7 +138,9 @@ commands.map = function(arg)
         return
     end
     local ok, why = QM.Map:Show(place)
-    if ok then
+    if ok and place.zoneOnly then
+        QM:Print("%s: the game's maps don't mark the entrance; showing %s.", place[4], place.zoneOnly)
+    elseif ok then
         QM:Print(why and "Map pin placed: %s" or "Map pin placed: %s. Open the world map to see it.", place[4])
     else
         QM:Print("Can't place a map pin: %s", why)
@@ -153,7 +155,10 @@ commands.sources = function()
     print(string.format("  seen in game: %d sources for %d items (vendors, quest rewards, loot)", n, items))
     local part, count = QM.Index:Progress()
     print(string.format("  item names: %d known, %d%% looked through", count, math.floor(part * 100)))
-    print(string.format("  map: %d dungeon and raid entrances known", QM.Map:Entrances().count))
+    local guide = 0
+    for _ in pairs(QM.Map:JournalIDs()) do guide = guide + 1 end
+    print(string.format("  map: %d dungeon and raid entrances marked on the game's maps; %d instances in the "
+        .. "Adventure Guide (their zones are used when the entrance isn't marked)", QM.Map:Entrances().count, guide))
 end
 
 commands.note = function(arg)
