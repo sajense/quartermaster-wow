@@ -1854,6 +1854,37 @@ tests["map: dungeon entrances and places seen in game; the game's own map pin"] 
     _G.C_Map, _G.C_EncounterJournal, _G.UiMapPoint, _G.C_SuperTrack, _G.OpenWorldMap = nil, nil, nil, nil, nil
 end
 
+tests["map: entrance not marked on the game's maps: the instance's zone from the guide"] = function()
+    local opened
+    local QM = boot(nil, function()
+        _G.C_Map = {
+            GetMapChildrenInfo = function() return {} end,
+            GetMapInfo = function(id)
+                return ({ [291] = { name = "The Deadmines", mapType = 4, parentMapID = 52 },
+                          [52] = { name = "Westfall", mapType = 3, parentMapID = 1415 },
+                          [1415] = { name = "Eastern Kingdoms", mapType = 2, parentMapID = 947 } })[id]
+            end,
+        }
+        _G.C_EncounterJournal = { GetDungeonEntrancesForMap = function() return {} end }
+        _G.EJ_GetNumTiers = function() return 1 end
+        _G.EJ_SelectTier = function() end
+        _G.EJ_GetInstanceByIndex = function(i, raid)
+            if i == 1 and not raid then return 63, "Deadmines" end
+        end
+        _G.EJ_GetInstanceInfo = function() return "Deadmines", nil, nil, nil, nil, nil, 291, nil, nil, 36 end
+        _G.OpenWorldMap = function(m) opened = m end
+    end)
+    QM.db.drops[140] = { { instance = "The Deadmines", boss = "Edwin VanCleef" } }
+    local place = QM.Map:For(140)
+    assert(place and place[1] == 52 and place.zoneOnly == "Westfall", "the zone the guide puts it in")
+    QM.Map:Show(place)
+    assert(opened == 52, "opens Westfall's map")
+    slash("map 140")
+    has(printed(), "showing Westfall")
+    _G.C_Map, _G.C_EncounterJournal, _G.OpenWorldMap = nil, nil, nil
+    _G.EJ_GetNumTiers, _G.EJ_SelectTier, _G.EJ_GetInstanceByIndex, _G.EJ_GetInstanceInfo = nil, nil, nil, nil
+end
+
 -- Can this character use it? ----------------------------------------------------
 
 tests["usable: class armor and weapon types, the game's answer, and level"] = function()

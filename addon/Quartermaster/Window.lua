@@ -37,9 +37,8 @@ local LEFT_X = 22
 local DOLL_W = 388           -- the character page: slots around the model
 local ICON, ICON_STEP = 40, 45
 local INSET = 11             -- slots sit this far inside the character page's frame
-local ENCHANT = 18           -- the small enchant slots, on the outer side of the gear slots
-local ENCHANT_GAP = 4
-local SIDE = INSET + ENCHANT + ENCHANT_GAP + 2   -- side columns: room for the enchant slots
+local ENCHANT = 26           -- the round enchant sockets, on the outer edge of the gear slots
+local SIDE = INSET + ENCHANT / 2 + 2             -- side columns: room for the half that sticks out
 -- The window's grey top bar (y -22 to -60) holds the character and plan
 -- buttons and the search box; everything else sits in the main box below it.
 local TOP_BAR_Y = -31        -- buttons and boxes in the top bar
@@ -341,30 +340,38 @@ function W:BuildSlots(f)
     self:BuildModel(f)
 end
 
--- A small enchant slot beside each enchantable gear slot: the planned
+-- A round enchant socket on the outer edge of each enchantable gear slot,
+-- in the game's round button art (gold ring, round icon): the planned
 -- enchant (or what's on the gear now), click to choose.
+-- The ring and its parts in the proportions of the game's 31-pixel round
+-- buttons (as on the minimap): ring 50 at the corner, icon 17 at 7,-6.
+local RING = "Interface\\Minimap\\MiniMap-TrackingBorder"
+local function px(n) return ENCHANT * n / 31 end
 function W:BuildEnchant(f, slot, col)
     local e = CreateFrame("Button", "QuartermasterEnchant" .. slot.slotID, f)
     e:SetSize(ENCHANT, ENCHANT)
-    e:SetFrameLevel(slot:GetFrameLevel())
+    e:SetFrameLevel(slot:GetFrameLevel() + 5)          -- over the slot's frame
     if col == 1 then
-        e:SetPoint("BOTTOMRIGHT", slot, "BOTTOMLEFT", -ENCHANT_GAP, 1)     -- outer side
+        e:SetPoint("CENTER", slot, "LEFT", -1, 0)       -- outer edge
     elseif col == 2 then
-        e:SetPoint("BOTTOMLEFT", slot, "BOTTOMRIGHT", ENCHANT_GAP, 1)
+        e:SetPoint("CENTER", slot, "RIGHT", 1, 0)
     else
-        e:SetPoint("BOTTOM", slot, "TOP", 0, 5)
+        e:SetPoint("CENTER", slot, "TOP", 0, 1)           -- above the weapons (below is the frame)
     end
-    -- The character page's slot frame, small: it matches the gear slots.
-    e.slotFrame = e:CreateTexture(nil, "BACKGROUND")
-    e.slotFrame:SetAtlas("UI-Character-Info-GearSlot")
-    e.slotFrame:SetPoint("TOPLEFT", -3, 3)
-    e.slotFrame:SetPoint("BOTTOMRIGHT", 3, -3)
+    e.back = e:CreateTexture(nil, "BACKGROUND")
+    e.back:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
+    e.back:SetVertexColor(0, 0, 0, 0.8)
+    e.back:SetPoint("TOPLEFT", px(6), -px(5))
+    e.back:SetSize(px(20), px(20))
     e.icon = e:CreateTexture(nil, "ARTWORK")
-    e.icon:SetAllPoints()
+    e.icon:SetPoint("TOPLEFT", px(7), -px(6))
+    e.icon:SetSize(px(17), px(17))
+    e.icon:SetMask("Interface\\CharacterFrame\\TempPortraitAlphaMask")
     e.border = e:CreateTexture(nil, "OVERLAY")
-    e.border:SetTexture("Interface\\Common\\WhiteIconFrame")
-    e.border:SetAllPoints()
-    e:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    e.border:SetTexture(RING)
+    e.border:SetSize(px(50), px(50))
+    e.border:SetPoint("TOPLEFT")
+    e:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight", "ADD")
     e.slotID = slot.slotID
     e:SetScript("OnClick", function(btn) W:SelectEnchant(btn.slotID) end)
     e:SetScript("OnEnter", function(btn) W:EnchantTooltip(btn) end)
@@ -405,24 +412,22 @@ function W:DrawEnchants()
         local now = QM.Enchants:CurrentText(self.key, slotID)
         if p and p ~= 0 then
             local ok = QM.Enchants:Valid(self.key, slotID, p)
-            e.icon:SetTexture(QM.Enchants:Icon(p))
+            e.icon:SetTexture(QM.Enchants:Icon(p))           -- planned: its icon, gold ring
             e.icon:SetDesaturated(not ok)
-            e.icon:SetAlpha(1)
+            e.icon:SetShown(true)
             if ok then
-                e.border:SetVertexColor(0.13, 1, 0.13)        -- planned
+                e.border:SetVertexColor(1, 1, 1)
             else
-                e.border:SetVertexColor(1, 0.13, 0.13)        -- planned, but doesn't fit the item
+                e.border:SetVertexColor(1, 0.25, 0.25)        -- planned, but doesn't fit the item
             end
         elseif now and p == nil then
-            e.icon:SetTexture(136244)                          -- an enchant on the gear now
-            e.icon:SetDesaturated(false)
-            e.icon:SetAlpha(1)
-            e.border:SetVertexColor(0.6, 0.6, 0.6)
-        else
-            e.icon:SetTexture(136244)
+            e.icon:SetTexture(136244)                          -- an enchant on the gear now, kept
             e.icon:SetDesaturated(true)
-            e.icon:SetAlpha(0.35)
-            e.border:SetVertexColor(0.4, 0.4, 0.4)
+            e.icon:SetShown(true)
+            e.border:SetVertexColor(1, 1, 1)
+        else
+            e.icon:SetShown(false)                             -- empty socket
+            e.border:SetVertexColor(0.55, 0.55, 0.55)
         end
     end
 end
@@ -782,11 +787,14 @@ function W:BuildSlotTab(f)
     map:SetMotionScriptsWhileDisabled(true)
     map:SetScript("OnEnter", function(b)
         local place = b.place
-        if place then
+        if place and place.zoneOnly then
+            textTooltip(b, "Show on map", place[4] .. "\nThe game's maps don't mark this entrance: opens the map of "
+                .. place.zoneOnly .. ".")
+        elseif place then
             textTooltip(b, "Show on map", place[4] .. "\nPlaces the game's map pin and tracks it.")
         else
             textTooltip(b, "Show on map", "No map location known for this source yet. Known: dungeon and raid "
-                .. "entrances, and vendors, quest givers and creatures you have seen.")
+                .. "entrances and their zones, and vendors, quest givers and creatures you have seen.")
         end
     end)
     map:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -1190,7 +1198,9 @@ end
 
 function W:ShowPlace(place)
     local ok, why = QM.Map:Show(place)
-    if ok then
+    if ok and place.zoneOnly then
+        QM:Print("%s: the game's maps don't mark the entrance; showing %s.", place[4], place.zoneOnly)
+    elseif ok then
         QM:Print(why and "Map pin placed: %s" or "Map pin placed: %s. Open the world map to see it.", place[4])
     else
         QM:Print("Can't place a map pin: %s", why)
