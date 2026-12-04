@@ -162,6 +162,63 @@ commands.sources = function()
         QM.Map:Entrances().count, guide, QM.Map:DungeonMaps().count))
 end
 
+-- What the game's map data holds, to see why a place isn't found:
+-- maps by type, the maps with a name, their parents, and what's on them.
+commands.mapinfo = function(arg)
+    local find = (arg and arg ~= "" and arg or "deadmines"):lower()
+    if not (C_Map and C_Map.GetMapInfo) then QM:Print("map info: no C_Map.GetMapInfo") return end
+    local function info(id)
+        local ok, i = pcall(C_Map.GetMapInfo, id)
+        return ok and i or nil
+    end
+    -- Links and points of interest the game puts on a map, by name.
+    local function marks(id)
+        local names = {}
+        if C_Map.GetMapLinksForMap then
+            local ok, l = pcall(C_Map.GetMapLinksForMap, id)
+            for _, m in ipairs(ok and l or {}) do names[#names + 1] = "link " .. tostring(m.name) end
+        end
+        if C_AreaPoiInfo and C_AreaPoiInfo.GetAreaPOIForMap then
+            local ok, l = pcall(C_AreaPoiInfo.GetAreaPOIForMap, id)
+            for _, poi in ipairs(ok and l or {}) do
+                local okInfo, p = pcall(C_AreaPoiInfo.GetAreaPOIInfo, id, poi)
+                names[#names + 1] = "poi " .. tostring(okInfo and p and p.name or poi)
+            end
+        end
+        if C_EncounterJournal and C_EncounterJournal.GetDungeonEntrancesForMap then
+            local ok, l = pcall(C_EncounterJournal.GetDungeonEntrancesForMap, id)
+            for _, e in ipairs(ok and l or {}) do names[#names + 1] = "entrance " .. tostring(e.name) end
+        end
+        return #names .. (#names > 0 and (": " .. table.concat(names, ", ", 1, math.min(#names, 6))) or "")
+    end
+    local function describe(label, id)
+        local i = id and info(id)
+        print(string.format("  %s %s %s (type %s, parent %s); marks %s", label, tostring(id), i and i.name or "?",
+            i and tostring(i.mapType) or "?", i and tostring(i.parentMapID) or "?", id and marks(id) or "0"))
+    end
+    local byType, total, hits = {}, 0, {}
+    for id = 1, 5000 do
+        local i = info(id)
+        if i then
+            total = total + 1
+            local t = tostring(i.mapType)
+            byType[t] = (byType[t] or 0) + 1
+            if i.name and i.name:lower():find(find, 1, true) and #hits < 6 then hits[#hits + 1] = id end
+        end
+    end
+    local types = {}
+    for t, n in pairs(byType) do types[#types + 1] = t .. "=" .. n end
+    table.sort(types)
+    QM:Print("map info: %d maps (by type: %s)", total, table.concat(types, " "))
+    describe("here:", C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player"))
+    if #hits == 0 then print("  no map named like \"" .. find .. "\"") end
+    for _, id in ipairs(hits) do
+        describe("map", id)
+        local parent = info(id) and info(id).parentMapID
+        if parent then describe("  its parent", parent) end
+    end
+end
+
 commands.note = function(arg)
     local idText, text = arg:match("^(.-|h|r)%s*(.*)$")
     if not idText then idText, text = arg:match("^(%S+)%s*(.*)$") end
