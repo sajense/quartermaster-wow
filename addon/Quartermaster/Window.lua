@@ -402,8 +402,8 @@ function W:EnchantTooltip(btn)
             0.13, 1, 0.13, true)
     end
     if #E:For(slotID) == 0 then
-        GameTooltip:AddLine(E.scanning and "The list of enchants is still loading." or "No enchants found for this slot.",
-            0.5, 0.5, 0.5, true)
+        local why = E.scanning and "The list of enchants is still loading." or "No enchants found for this slot."
+        GameTooltip:AddLine(why, 0.5, 0.5, 0.5, true)
     end
     GameTooltip:AddLine("Click: choose the enchant for this plan. The Stats tab counts it.", 0.5, 0.5, 0.5, true)
     GameTooltip:Show()
