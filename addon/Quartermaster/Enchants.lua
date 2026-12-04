@@ -2,8 +2,12 @@
 --
 -- Each enchantable slot can have a planned enchant next to its planned
 -- item, and the Stats tab counts it. Where the pieces come from:
---   the enchants: AtlasLoot's Enchanting tables (when AtlasLoot is
---     installed), grouped by the slot they're for
+--   the enchants: the game's own spell data, looked up like item names
+--     (Index.lua): the client's enchanting spells are named "Enchant
+--     Gloves - Agility" and so on, so their names are read once in the
+--     background. The name before " - " is taken from one known spell per
+--     slot, so it works in every client language. AtlasLoot's Enchanting
+--     list is added when AtlasLoot happens to be installed; not needed.
 --   what an enchant gives: the game's own spell description
 --     ("Permanently enchant gloves to increase Agility by 5."), read into
 --     stats
@@ -26,6 +30,17 @@ Enchants.SLOTS = {
     [16] = { "Weapon", "2H Weapon" }, [17] = { "Weapon", "Shield" },
 }
 local NONE = 0                       -- plan.enchants[slot] = 0: no enchant
+
+-- One enchanting spell per kind (Classic spell IDs), for the localized
+-- name before " - ": "Enchant Gloves", "Handschuhe verzaubern", ...
+local REFERENCE = {
+    Hand = 13815, Feet = 7867, Wrist = 20011, Chest = 7420, Cloak = 7454,
+    Weapon = 7786, ["2H Weapon"] = 7745, Shield = 20017,
+}
+-- Spell IDs looked at: the Classic-era range. The client also has modern
+-- enchants, at much higher IDs, which aren't in WoW Forever.
+Enchants.MAX_SPELL = 60000
+local SCAN_STEP = 2000
 
 local LINE_ENCHANT = 15              -- Enum.TooltipDataLineType.ItemEnchantmentPermanent
 
@@ -80,29 +95,77 @@ function Enchants:Summary(stats)
     return table.concat(parts, ", ")
 end
 
--- ---------------------------------------------------------------------------
--- The enchants, from AtlasLoot
--- ---------------------------------------------------------------------------
-
 local function locale(name)
     local L = _G.AtlasLoot and _G.AtlasLoot.IngameLocales
     return L and rawget(L, name) or name
 end
 
--- { [slotID] = { spellID, ... } } from AtlasLoot's Enchanting tables, once
--- they're loaded.
-function Enchants:Table()
-    if self.byslot then return self.byslot end
+-- ---------------------------------------------------------------------------
+-- The enchants, from the game's spell names
+-- ---------------------------------------------------------------------------
+
+local function spellName(id)
+    local ok, name = pcall(C_Spell.GetSpellName, id)
+    return ok and name or nil
+end
+
+-- "Enchant Gloves" for each kind, in the client's language.
+local function prefixes()
+    local out = {}
+    for kind, id in pairs(REFERENCE) do
+        local name = spellName(id)
+        local p = name and name:match("^(.-) %- ")
+        if p then out[kind] = p .. " - " end
+    end
+    return out
+end
+
+-- Read the spell names in the background: { [slotID] = { spellID, ... } }.
+function Enchants:Scan()
+    if self.scanning or self.scanned or not (C_Spell and C_Spell.GetSpellName) then return end
+    local pre = prefixes()
+    if not next(pre) then return end
+    self.scanning = true
+    local found, seen, id = {}, {}, 0
+    local function step()
+        local stop = math.min(id + SCAN_STEP, self.MAX_SPELL)
+        while id < stop do
+            id = id + 1
+            local name = spellName(id)
+            if name and not seen[name] and not name:find("DND", 1, true) then
+                for slotID, kinds in pairs(self.SLOTS) do
+                    for _, kind in ipairs(kinds) do
+                        local p = pre[kind]
+                        if p and name:sub(1, #p) == p then
+                            seen[name] = true
+                            found[slotID] = found[slotID] or {}
+                            table.insert(found[slotID], id)
+                        end
+                    end
+                end
+            end
+        end
+        if id < self.MAX_SPELL then return C_Timer.After(0.05, step) end
+        self.found, self.scanning, self.scanned, self.byslot = found, false, true, nil
+        QM:Fire("STATS_CHANGED")
+    end
+    step()
+end
+
+-- ---------------------------------------------------------------------------
+-- AtlasLoot's list, when it's installed (optional)
+-- ---------------------------------------------------------------------------
+
+local function fromAtlasLoot(byslot)
     local atlas = _G.AtlasLoot
     local store = atlas and atlas.ItemDB and atlas.ItemDB.Storage
-    if type(store) ~= "table" then return {} end
-    local byslot, found = {}, false
+    if type(store) ~= "table" then return end
     for _, module in pairs(store) do
         local content = type(module) == "table" and module.Enchanting
         if type(content) == "table" and type(content.items) == "table" then
             for _, group in ipairs(content.items) do
                 local name = type(group) == "table" and type(group.name) == "string" and group.name or ""
-                for slotID, cats in pairs(self.SLOTS) do
+                for slotID, cats in pairs(Enchants.SLOTS) do
                     for _, cat in ipairs(cats) do
                         local prefix = locale(cat)
                         if name == prefix or name:sub(1, #prefix + 3) == prefix .. " - " then
@@ -112,7 +175,6 @@ function Enchants:Table()
                                         if type(e) == "table" and type(e[2]) == "number" then
                                             byslot[slotID] = byslot[slotID] or {}
                                             table.insert(byslot[slotID], e[2])
-                                            found = true
                                         end
                                     end
                                 end
@@ -123,7 +185,31 @@ function Enchants:Table()
             end
         end
     end
-    if found then self.byslot = byslot end
+end
+
+-- { [slotID] = { spellID, ... } }: the game's enchants, plus AtlasLoot's
+-- when it's installed; each once, sorted by name.
+function Enchants:Table()
+    if self.byslot then return self.byslot end
+    local byslot = {}
+    for slotID, list in pairs(self.found or {}) do
+        byslot[slotID] = {}
+        for _, id in ipairs(list) do table.insert(byslot[slotID], id) end
+    end
+    fromAtlasLoot(byslot)
+    for slotID, list in pairs(byslot) do
+        local seen, out = {}, {}
+        for _, id in ipairs(list) do
+            local name = spellName(id) or tostring(id)
+            if not seen[name] then
+                seen[name] = true
+                out[#out + 1] = id
+            end
+        end
+        table.sort(out, function(a, b) return (spellName(a) or "") < (spellName(b) or "") end)
+        byslot[slotID] = out
+    end
+    self.byslot = byslot
     return byslot
 end
 
@@ -208,6 +294,7 @@ end
 
 function Enchants:OnLogin()
     self:ScanWorn()
+    C_Timer.After(8, function() self:Scan() end)       -- after the item names have a head start
     QM:On("PLAYER_EQUIPMENT_CHANGED", function() self:ScanWorn() end)
     QM:On("SPELL_DATA_LOAD_RESULT", function(_, spellID, ok)
         if ok and self.cache and not self.cache[spellID] then QM:Fire("STATS_CHANGED") end

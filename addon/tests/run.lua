@@ -1517,15 +1517,6 @@ local function fakeAtlasLoot()
         end } }
 end
 
--- AtlasLoot's Enchanting table, as AtlasLootClassic_Crafting has it.
-local function storageEnchanting()
-    _G.AtlasLoot.ItemDB.Storage.AtlasLootClassic_Crafting = _G.AtlasLoot.ItemDB.Storage.AtlasLootClassic_Crafting or {}
-    _G.AtlasLoot.ItemDB.Storage.AtlasLootClassic_Crafting.Enchanting = { name = "Enchanting", items = {
-        { name = "Hand - Enhancements", [1] = { { 1, 20012 }, { 2, 20013 } } },
-        { name = "Feet - Enhancements", [1] = { { 1, 20020 } } },
-    } }
-end
-
 tests["atlasloot: sources from AtlasLoot's loot tables when it's installed"] = function()
     local QM = boot(nil, function() fakeAtlasLoot() end)
     has(QM.AtlasLoot:Status(), "0 sources")
@@ -1595,16 +1586,20 @@ tests["enchants: read from the game's texts; planned ones replace the worn ones 
             if slot == 10 then return { lines = { { type = 15, leftText = "Enchanted: +5 Agility" } } } end
             return { lines = {} }
         end }
+        -- The game's spells: the reference ones and two glove enchants; a
+        -- modern enchant above the range, and a test spell.
+        local names = { [13815] = "Enchant Gloves - Agility", [7867] = "Enchant Boots - Minor Agility",
+            [20012] = "Enchant Gloves - Greater Agility", [20013] = "Enchant Gloves - Greater Strength",
+            [21000] = "Enchant Gloves - Greater Agility DND", [90000] = "Enchant Gloves - Crafter's Focus" }
         _G.C_Spell = {
-            GetSpellName = function(id) return ({ [20012] = "Enchant Gloves - Greater Agility",
-                [20013] = "Enchant Gloves - Greater Strength" })[id] end,
+            GetSpellName = function(id) return names[id] end,
             GetSpellDescription = function(id) return ({
                 [20012] = "Permanently enchant gloves to increase Agility by 7.",
                 [20013] = "Permanently enchant gloves to increase Strength by 7." })[id] end,
             GetSpellTexture = function() return 135913 end,
         }
-        fakeAtlasLoot()
     end)
+    QM.Enchants.MAX_SPELL = 30000
     E = QM.Enchants
     -- The text reader.
     local t = E:Parse("Permanently enchant a cloak to give 70 additional armor.")
@@ -1625,9 +1620,11 @@ tests["enchants: read from the game's texts; planned ones replace the worn ones 
     E:Set(QM.me, 10, 0)
     plan = select(2, QM.Stats:Totals(QM.me))
     assert(plan.ITEM_MOD_AGILITY_SHORT == agiNow - 5, "no enchant: the worn one comes off")
-    -- In the window: the enchant slot beside Hands, its menu lists AtlasLoot's glove enchants.
-    storageEnchanting()
-    E.byslot = nil
+    -- The game's glove enchants, looked up in the background (no other add-on).
+    wow.runTimers()
+    local gloves = E:For(10)
+    assert(#gloves == 3, "Agility, Greater Agility, Greater Strength; not the test or modern spell")
+    assert(E:For(8)[1] == 7867)
     slash("")
     local b = wow.named.QuartermasterEnchant10
     assert(b and b.shown)
@@ -1637,7 +1634,7 @@ tests["enchants: read from the game's texts; planned ones replace the worn ones 
     wow.runScript(b, "OnEnter")
     has(table.concat(wow.tip.lines, "\n"), "Planned: Enchant Gloves - Greater Agility (+7 Agility)")
     assert(wow.named.QuartermasterEnchant1 == nil, "no enchant slot on the head")
-    _G.C_TooltipInfo, _G.C_Spell, _G.AtlasLoot = nil, nil, nil
+    _G.C_TooltipInfo, _G.C_Spell = nil, nil
 end
 
 tests["names: other characters in their class colour"] = function()
