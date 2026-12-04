@@ -173,6 +173,16 @@ function Sheet:GearChange(key)
         add(slot.now, -1)
         add(slot.plan, 1)
     end
+    -- Planned enchants replace the worn ones.
+    local enchNow, enchPlan = QM.Enchants:Totals(key)
+    local function addStats(stats, sign)
+        for k, v in pairs(stats) do
+            local field = sheetField(k)
+            if field then change[field] = (change[field] or 0) + sign * v end
+        end
+    end
+    addStats(enchNow, -1)
+    addStats(enchPlan, 1)
     return change, others, worn
 end
 

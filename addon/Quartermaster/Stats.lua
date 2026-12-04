@@ -65,12 +65,17 @@ local function add(total, link)
     end
 end
 
+-- Item stats of the gear worn now and of the plan, enchants included
+-- (worn ones now; planned ones, or else the worn ones, in the plan).
 function Stats:Totals(key)
     local now, plan = {}, {}
     for _, slot in pairs(self:Layout(key)) do
         add(now, slot.now)
         add(plan, slot.plan)
     end
+    local enchNow, enchPlan = QM.Enchants:Totals(key)
+    for k, v in pairs(enchNow) do now[k] = (now[k] or 0) + v end
+    for k, v in pairs(enchPlan) do plan[k] = (plan[k] or 0) + v end
     return now, plan
 end
 

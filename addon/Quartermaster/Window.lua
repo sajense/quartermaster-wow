@@ -332,9 +332,105 @@ function W:BuildSlots(f)
             b:SetScript("OnEnter", function(btn) W:SlotTooltip(btn) end)
             b:SetScript("OnLeave", function() W:HideTips() end)
             f.slots[slotID] = b
+            if QM.Enchants.SLOTS[slotID] then self:BuildEnchant(f, b, col) end
         end
     end
     self:BuildModel(f)
+end
+
+-- A small enchant slot beside each enchantable gear slot: the planned
+-- enchant (or what's on the gear now), click to choose.
+local ENCHANT = 18
+function W:BuildEnchant(f, slot, col)
+    local e = CreateFrame("Button", "QuartermasterEnchant" .. slot.slotID, f)
+    e:SetSize(ENCHANT, ENCHANT)
+    e:SetFrameLevel(slot:GetFrameLevel())
+    if col == 1 then
+        e:SetPoint("BOTTOMLEFT", slot, "BOTTOMRIGHT", 4, 0)
+    elseif col == 2 then
+        e:SetPoint("BOTTOMRIGHT", slot, "BOTTOMLEFT", -4, 0)
+    else
+        e:SetPoint("BOTTOM", slot, "TOP", 0, 4)
+    end
+    e.bg = e:CreateTexture(nil, "BACKGROUND")
+    e.bg:SetColorTexture(0, 0, 0, 0.8)
+    e.bg:SetAllPoints()
+    e.icon = e:CreateTexture(nil, "ARTWORK")
+    e.icon:SetPoint("TOPLEFT", 1, -1)
+    e.icon:SetPoint("BOTTOMRIGHT", -1, 1)
+    e.border = e:CreateTexture(nil, "OVERLAY")
+    e.border:SetTexture("Interface\\Common\\WhiteIconFrame")
+    e.border:SetAllPoints()
+    e:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    e.slotID = slot.slotID
+    function e.GenerateMenu() end
+    function e.IsMenuOpen() return QM.Choice.owner == e and QM.Choice:IsOpen() end
+    e.menuGen = function(_, root) W:EnchantMenu(root, e.slotID) end
+    e:SetScript("OnClick", function(btn) QM.Choice:Open(btn) end)
+    e:SetScript("OnEnter", function(btn) W:EnchantTooltip(btn) end)
+    e:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    f.enchants = f.enchants or {}
+    f.enchants[slot.slotID] = e
+end
+
+local KEEP = "keep"
+function W:EnchantMenu(root, slotID)
+    local key, E = self.key, QM.Enchants
+    root:CreateTitle("Enchant: " .. QM.Slots:Name(slotID))
+    local function current() local p = E:Planned(key, slotID) return p == nil and KEEP or p end
+    local now = E:CurrentText(key, slotID)
+    root:CreateRadio(now and ("Keep current enchant (" .. now .. ")") or "Keep current enchant",
+        function(v) return current() == v end, function() E:Set(key, slotID, nil) end, KEEP)
+    root:CreateRadio("No enchant", function(v) return current() == v end, function() E:Set(key, slotID, 0) end, 0)
+    for _, spellID in ipairs(E:For(slotID)) do
+        local summary = E:Summary(E:Stats(spellID))
+        root:CreateRadio(E:Name(spellID) .. (summary ~= "" and ("  |cff20ff20" .. summary .. "|r") or ""),
+            function(v) return current() == v end, function(v) E:Set(key, slotID, v) end, spellID)
+    end
+end
+
+function W:EnchantTooltip(btn)
+    local key, E, slotID = self.key, QM.Enchants, btn.slotID
+    GameTooltip:SetOwner(btn, "ANCHOR_RIGHT")
+    GameTooltip:SetText("Enchant: " .. QM.Slots:Name(slotID), 1, 0.82, 0)
+    local now = E:CurrentText(key, slotID)
+    GameTooltip:AddLine("Current: " .. (now or "none"), 1, 1, 1, true)
+    local p = E:Planned(key, slotID)
+    if p ~= nil then
+        local summary = E:Summary(E:Stats(p))
+        GameTooltip:AddLine("Planned: " .. E:Name(p) .. (summary ~= "" and (" (" .. summary .. ")") or ""),
+            0.13, 1, 0.13, true)
+    end
+    if #E:For(slotID) == 0 then
+        local why = E.scanning and "The list of enchants is still loading." or "No enchants found for this slot."
+        GameTooltip:AddLine(why, 0.5, 0.5, 0.5, true)
+    end
+    GameTooltip:AddLine("Click: choose the enchant for this plan. The Stats tab counts it.", 0.5, 0.5, 0.5, true)
+    GameTooltip:Show()
+end
+
+function W:DrawEnchants()
+    local f = self.frame
+    for slotID, e in pairs(f.enchants or {}) do
+        local p = QM.Enchants:Planned(self.key, slotID)
+        local now = QM.Enchants:CurrentText(self.key, slotID)
+        if p and p ~= 0 then
+            e.icon:SetTexture(QM.Enchants:Icon(p))
+            e.icon:SetDesaturated(false)
+            e.icon:SetAlpha(1)
+            e.border:SetVertexColor(0.13, 1, 0.13)            -- planned
+        elseif now and p == nil then
+            e.icon:SetTexture(136244)                          -- an enchant on the gear now
+            e.icon:SetDesaturated(false)
+            e.icon:SetAlpha(1)
+            e.border:SetVertexColor(0.6, 0.6, 0.6)
+        else
+            e.icon:SetTexture(136244)
+            e.icon:SetDesaturated(true)
+            e.icon:SetAlpha(0.35)
+            e.border:SetVertexColor(0.4, 0.4, 0.4)
+        end
+    end
 end
 
 -- An item button's picture, quality border and tint (the game's helpers).
@@ -368,8 +464,8 @@ end
 -- buttons. Only for the character you're logged in as: the game can't
 -- show another one.
 function W:BuildModel(f)
-    local x1 = LEFT_X + INSET + ICON + 10
-    local w = DOLL_W - 2 * (ICON + INSET) - 20
+    local x1 = LEFT_X + INSET + ICON + 26           -- clear of the enchant slots
+    local w = DOLL_W - 2 * (ICON + INSET) - 52
     local h = #self.COLUMNS[2] * ICON_STEP - 40
     local m = CreateFrame("ModelScene", "QuartermasterModel", f, "PanningModelSceneMixinTemplate")
     m:SetPoint("TOPLEFT", x1, SLOTS_Y)
@@ -1138,6 +1234,13 @@ function W:SlotInfo()
             .. "or drag an item onto the slot."
     end
     local lines = {}
+    -- The planned enchant, when this slot takes one.
+    local enchant = QM.Enchants.SLOTS[self.slotID] and QM.Enchants:Planned(self.key, self.slotID)
+    if enchant ~= nil then
+        local summary = QM.Enchants:Summary(QM.Enchants:Stats(enchant))
+        lines[#lines + 1] = GOLD .. "Enchant:|r " .. QM.Enchants:Name(enchant)
+            .. (summary ~= "" and (" (" .. summary .. ")") or "")
+    end
     local sources = QM.Sources:Get(bis)
     if #sources > 0 then
         lines[#lines + 1] = GOLD .. "Where to get it|r"
@@ -1225,6 +1328,8 @@ function W:GearItems()
                 item.sub = row.slot .. " · " .. status .. (source and (" · " .. source) or "")
                 needed[#needed + 1] = item
             end
+            local enchant = QM.Enchants.SLOTS[slotID] and QM.Enchants:Planned(self.key, slotID)
+            if enchant and enchant ~= 0 then item.sub = item.sub .. " · " .. QM.Enchants:Name(enchant) end
         end
     end
     for _, it in ipairs(done) do needed[#needed + 1] = it end
@@ -1330,6 +1435,7 @@ function W:DrawSlots()
             b.badge:SetText("")
         end
     end
+    self:DrawEnchants()
     self:DrawModel()
 end
 
