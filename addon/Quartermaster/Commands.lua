@@ -226,6 +226,7 @@ commands.mapinfo = function(arg)
         local parent = info(id) and info(id).parentMapID
         if parent then describe("  its parent", parent) end
     end
+end
 
 commands.scale = function(arg)
     local n = tonumber(arg and arg:match("(%d+)"))
