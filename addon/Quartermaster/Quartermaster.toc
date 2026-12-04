@@ -2,6 +2,8 @@
 ## Title: Quartermaster
 ## Notes: Gear wishlists per character for WoW Forever: what you have, what it changes, where to get it, and BoE gear for your alts.
 ## Author: sajense
+## X-License: GPL-3.0
+## X-Credits: Places on the map from QuestieDB (Questie team and contributors), GPLv3
 ## Version: @project-version@
 ## Category: Inventory
 ## OptionalDeps: AtlasLootClassic
@@ -13,6 +15,7 @@
 
 Data\Items.lua
 Data\Sources.lua
+Data\Places.lua
 Core.lua
 Blocked.lua
 Slots.lua

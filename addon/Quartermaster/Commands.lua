@@ -155,6 +155,9 @@ commands.sources = function()
     print(string.format("  seen in game: %d sources for %d items (vendors, quest rewards, loot)", n, items))
     local part, count = QM.Index:Progress()
     print(string.format("  item names: %d known, %d%% looked through", count, math.floor(part * 100)))
+    local places = 0
+    for _ in pairs(_G.QuartermasterPlaces or {}) do places = places + 1 end
+    print(string.format("  places on the map (QuestieDB, bundled): %d items", places))
     local guide = 0
     for _ in pairs(QM.Map:JournalIDs()) do guide = guide + 1 end
     print(string.format("  map: %d dungeon and raid entrances marked on the game's maps; %d instances in the "

@@ -6,7 +6,9 @@ files["addon/Quartermaster"] = {
     globals = {
         "Quartermaster",
         "QuartermasterDB",
+        "QuartermasterEntrances",
         "QuartermasterItems",
+        "QuartermasterPlaces",
         "QuartermasterSources",
         "Quartermaster_OnCompartmentClick",
         "Quartermaster_OnCompartmentEnter",

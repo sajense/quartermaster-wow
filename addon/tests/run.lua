@@ -1820,6 +1820,7 @@ tests["map: dungeon entrances and places seen in game; the game's own map pin"] 
         _G.C_SuperTrack = { SetSuperTrackedUserWaypoint = function(v) tracked = v end }
         _G.OpenWorldMap = function(m) opened = m end
     end)
+    _G.QuartermasterPlaces, _G.QuartermasterEntrances = {}, {}     -- the game's data only here
     QM.db.drops[140] = { { instance = "Deadmines", boss = "Edwin VanCleef" } }
     local place = QM.Map:For(140)
     assert(place[1] == 1415 and place[2] == 0.42 and place[4] == "Deadmines (entrance)", "matched without 'The'")
@@ -1877,6 +1878,7 @@ tests["map: entrance not marked on the game's maps: the instance's zone from the
         _G.EJ_GetInstanceInfo = function() return "Deadmines", nil, nil, nil, nil, nil, 291, nil, nil, 36 end
         _G.OpenWorldMap = function(m) opened = m end
     end)
+    _G.QuartermasterPlaces, _G.QuartermasterEntrances = {}, {}     -- the game's data only here
     QM.db.drops[140] = { { instance = "The Deadmines", boss = "Edwin VanCleef" } }
     local place = QM.Map:For(140)
     assert(place and place[1] == 52 and place.zoneOnly == "Westfall", "the zone the guide puts it in")
@@ -1901,6 +1903,7 @@ tests["map: no guide: zone from AtlasLoot's instance map, entrance from the zone
         }
         _G.C_EncounterJournal = { GetDungeonEntrancesForMap = function() return {} end }
     end)
+    _G.QuartermasterPlaces, _G.QuartermasterEntrances = {}, {}     -- the game's data only here
     -- Classic Era's map ID from AtlasLoot names another place here: not used;
     -- the game's own dungeon map of that name is.
     local getInfo = _G.C_Map.GetMapInfo
@@ -1934,6 +1937,32 @@ tests["map: no guide: zone from AtlasLoot's instance map, entrance from the zone
     place = QM.Map:For(140)
     assert(place.zoneOnly == "Westfall", "no link: the zone")
     _G.C_Map, _G.C_EncounterJournal = nil, nil
+end
+
+tests["map: bundled places (QuestieDB's Forever data): your faction first, dungeon entrances by name"] = function()
+    local pin
+    local QM = boot(nil, function()
+        _G.C_Map = { CanSetUserWaypointOnMap = function() return true end, SetUserWaypoint = function(p) pin = p end }
+        _G.UiMapPoint = { CreateFromCoordinates = function(m, x, y) return { m, x, y } end }
+    end)
+    _G.QuartermasterPlaces = {
+        [150] = { { "vendor", 1420, 32.4, 65.7, "Archibald Kava", "H" },
+                  { "vendor", 1453, 50, 50, "Smith Argus", "A" } },
+        [151] = { { "drop", 1436, 42.5, 71.7, "Edwin VanCleef", nil, 1 } },
+    }
+    _G.QuartermasterEntrances = { ["The Deadmines"] = { { 1436, 42.5, 71.7 } } }
+    local place = QM.Map:For(150)
+    assert(place[1] == 1453 and place[2] == 0.5 and place[4] == "Vendor: Smith Argus", "Alliance: the Alliance vendor")
+    place = QM.Map:For(151)
+    assert(place[1] == 1436 and math.abs(place[2] - 0.425) < 1e-9, "inside a dungeon: its entrance")
+    assert(place[4] == "Drop: Edwin VanCleef (dungeon entrance)")
+    -- A drop known only by its dungeon's name (AtlasLoot): the entrance by name.
+    QM.db.drops[152] = { { instance = "Deadmines", boss = "Rhahk'Zor" } }
+    place = QM.Map:For(152)
+    assert(place[1] == 1436 and place[4] == "Deadmines (entrance)", "matched without 'The'")
+    QM.Map:Show(place)
+    assert(pin[1] == 1436)
+    _G.C_Map, _G.UiMapPoint = nil, nil
 end
 
 -- Can this character use it? ----------------------------------------------------

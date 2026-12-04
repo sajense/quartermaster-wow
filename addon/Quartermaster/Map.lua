@@ -200,6 +200,8 @@ end
 function Map:DropPlace(instance, instanceMap, uiMap)
     local at = self:Entrance(instance, instanceMap)
     if at then return { at[1], at[2], at[3], instance .. " (entrance)" } end
+    at = self:BundledEntrance(instance)
+    if at then return { at[1], at[2] / 100, at[3] / 100, instance .. " (entrance)" } end
     local id = journalID(instance)
     at = id and self:Entrances().byJournal[id]
     if at then return { at[1], at[2], at[3], instance .. " (entrance)" } end
@@ -244,17 +246,55 @@ end
 
 -- The first source of an item that has a place on the map:
 -- { mapID, x, y, title } or nil.
+-- Where an item comes from in the bundled data (Data/Places.lua, from
+-- QuestieDB's Forever tables): your faction's place first.
+local KIND = { drop = "Drop", object = "Found in", vendor = "Vendor", quest = "Quest" }
+function Map:Bundled(itemID)
+    local list = _G.QuartermasterPlaces and _G.QuartermasterPlaces[itemID]
+    if not list then return nil end
+    local mine = UnitFactionGroup and UnitFactionGroup("player")
+    mine = mine == "Horde" and "H" or mine == "Alliance" and "A" or nil
+    local pick
+    for _, p in ipairs(list) do
+        if p[6] == nil or p[6] == mine then pick = p break end
+    end
+    pick = pick or list[1]
+    local title = (KIND[pick[1]] or "Source") .. ": " .. pick[5] .. (pick[7] and " (dungeon entrance)" or "")
+    return { pick[2], pick[3] / 100, pick[4] / 100, title }
+end
+
+-- The first place on the map for an item: where you saw its source in game,
+-- then the bundled places, then a dungeon drop's entrance or zone.
 function Map:For(itemID)
-    for _, e in ipairs(QM.Sources:Entries(itemID)) do
+    local entries = QM.Sources:Entries(itemID)
+    for _, e in ipairs(entries) do
         if e.map then
             return { e.map[1], e.map[2], e.map[3], QM.Sources:Text(e) }
         end
+    end
+    local bundled = self:Bundled(itemID)
+    if bundled then return bundled end
+    for _, e in ipairs(entries) do
         if e[1] == "drop" and e[3] then
             local place = self:DropPlace(e[3], e[4], e[5])
             if place then return place end
         end
     end
     return nil
+end
+
+-- A dungeon's entrance from the bundled data, by name (also without "The"
+-- or a wing).
+function Map:BundledEntrance(name)
+    local all = _G.QuartermasterEntrances
+    if not (all and name) then return nil end
+    if not self.entranceNames then
+        self.entranceNames = {}
+        for n, list in pairs(all) do self.entranceNames[norm(n)] = list[1] end
+    end
+    local byName = self.entranceNames
+    return byName[norm(name)] or byName[norm(name:match("^(.-) %- ") or "")]
+        or byName[norm(name:match("^(.-): ") or "")] or byName[norm(name:match("^(.-) %(") or "")]
 end
 
 local function gamepad()
