@@ -33,20 +33,39 @@ function Map:Here()
     return { mapID, math.floor(x * 10000) / 10000, math.floor(y * 10000) / 10000 }
 end
 
--- Every dungeon and raid entrance the game marks on its continent and zone
--- maps, once per session: by name, and by the instance's map ID (via the
--- Adventure Guide's instance info), so names that differ still match.
-function Map:Entrances()
-    if self.entrances then return self.entrances end
-    local byName, byMap, count = {}, {}, 0
-    if C_Map and C_Map.GetMapChildrenInfo and C_EncounterJournal and C_EncounterJournal.GetDungeonEntrancesForMap then
-        local world = C_Map.GetFallbackWorldMapID and C_Map.GetFallbackWorldMapID()
-        local maps = {}
+-- The zone and continent maps to look on: the world map's children, or,
+-- when that gives none, every map ID the game knows (once).
+local MAX_MAP = 3000
+local function mapsToSearch()
+    local maps = {}
+    local world = C_Map.GetFallbackWorldMapID and C_Map.GetFallbackWorldMapID()
+    if C_Map.GetMapChildrenInfo then
         for _, kind in ipairs({ ZONE, CONTINENT }) do         -- zones first: closer maps
             local ok, list = pcall(C_Map.GetMapChildrenInfo, world or 947, kind, true)
             for _, info in ipairs(ok and list or {}) do maps[#maps + 1] = info.mapID end
         end
-        for _, mapID in ipairs(maps) do
+    end
+    if #maps == 0 and C_Map.GetMapInfo then
+        for _, kind in ipairs({ ZONE, CONTINENT }) do
+            for id = 1, MAX_MAP do
+                local ok, info = pcall(C_Map.GetMapInfo, id)
+                if ok and info and info.mapType == kind then maps[#maps + 1] = id end
+            end
+        end
+    end
+    return maps
+end
+
+-- Every dungeon and raid entrance the game marks on its continent and zone
+-- maps: by name, by the instance's map ID and by its Adventure Guide ID,
+-- so names that differ still match. Kept for the session once some are
+-- found; looked for again a minute later when none were.
+function Map:Entrances()
+    local e = self.entrances
+    if e and (e.count > 0 or GetTime() - e.at < 60) then return e end
+    local byName, byMap, byJournal, count = {}, {}, {}, 0
+    if C_Map and C_EncounterJournal and C_EncounterJournal.GetDungeonEntrancesForMap then
+        for _, mapID in ipairs(mapsToSearch()) do
             local ok, list = pcall(C_EncounterJournal.GetDungeonEntrancesForMap, mapID)
             for _, e in ipairs(ok and list or {}) do
                 local x, y = e.position:GetXY()
@@ -55,6 +74,9 @@ function Map:Entrances()
                 if key and not byName[key] then
                     byName[key] = at
                     count = count + 1
+                end
+                if e.journalInstanceID and not byJournal[e.journalInstanceID] then
+                    byJournal[e.journalInstanceID] = at
                 end
                 if e.journalInstanceID and EJ_GetInstanceInfo then
                     local ok2, instanceMap = pcall(function()
@@ -65,8 +87,80 @@ function Map:Entrances()
             end
         end
     end
-    self.entrances = { byName = byName, byMap = byMap, count = count }
+    self.entrances = { byName = byName, byMap = byMap, byJournal = byJournal, count = count, at = GetTime() }
     return self.entrances
+end
+
+-- The Adventure Guide's instances by name: { [norm name] = journalInstanceID },
+-- read once (tier by tier, putting the guide's tier back), not while the
+-- guide is open.
+function Map:JournalIDs()
+    if self.journalIDs then return self.journalIDs end
+    if not (EJ_GetNumTiers and EJ_SelectTier and EJ_GetInstanceByIndex) or QM.Journal:GuideOpen() then return {} end
+    local ids = {}
+    local tier = EJ_GetCurrentTier and EJ_GetCurrentTier()
+    pcall(function()
+        for t = 1, EJ_GetNumTiers() or 0 do
+            EJ_SelectTier(t)
+            for _, raid in ipairs({ false, true }) do
+                local i = 1
+                while true do
+                    local id, name = EJ_GetInstanceByIndex(i, raid)
+                    if not id then break end
+                    if name and not ids[norm(name)] then ids[norm(name)] = id end
+                    i = i + 1
+                end
+            end
+        end
+    end)
+    if tier and tier > 0 then pcall(EJ_SelectTier, tier) end
+    self.journalIDs = ids
+    return ids
+end
+
+local function journalID(name)
+    if not name then return nil end
+    local ids = Map:JournalIDs()
+    return ids[norm(name)] or ids[norm(name:match("^(.-) %- ") or "")] or ids[norm(name:match("^(.-): ") or "")]
+        or ids[norm(name:match("^(.-) %(") or "")]
+end
+
+-- The zone an instance is in, from the Adventure Guide: the instance's own
+-- map and its parent maps up to a zone. mapID, zone name.
+local function zoneOf(id)
+    local ok, areaMap = pcall(function() return select(7, EJ_GetInstanceInfo(id)) end)
+    local mapID = ok and areaMap
+    for _ = 1, 6 do
+        if not mapID or mapID == 0 then return nil end
+        local okInfo, info = pcall(C_Map.GetMapInfo, mapID)
+        if not okInfo or not info then return nil end
+        if info.mapType == ZONE then return mapID, info.name end
+        if info.mapType and info.mapType < ZONE then return nil end   -- above zones: no single zone
+        mapID = info.parentMapID
+    end
+end
+
+-- A drop's place: the entrance (from the game's map data), else the zone
+-- the instance is in (no pin; the map opens there).
+function Map:DropPlace(instance, instanceMap)
+    local at = self:Entrance(instance, instanceMap)
+    if at then return { at[1], at[2], at[3], instance .. " (entrance)" } end
+    local id = journalID(instance)
+    if not id then return nil end
+    at = self:Entrances().byJournal[id]
+    if at then return { at[1], at[2], at[3], instance .. " (entrance)" } end
+    local zone, zoneName = zoneOf(id)
+    if zone then
+        -- The zone's own entrances, asked directly.
+        local ok, list = pcall(C_EncounterJournal.GetDungeonEntrancesForMap, zone)
+        for _, e in ipairs(ok and list or {}) do
+            if e.journalInstanceID == id then
+                local x, y = e.position:GetXY()
+                return { zone, x, y, instance .. " (entrance)" }
+            end
+        end
+        return { zone, nil, nil, instance .. ", " .. (zoneName or "?"), zoneOnly = zoneName or "?" }
+    end
 end
 
 -- An instance's entrance: by its map ID, else by name (also without a
@@ -87,8 +181,8 @@ function Map:For(itemID)
             return { e.map[1], e.map[2], e.map[3], QM.Sources:Text(e) }
         end
         if e[1] == "drop" and e[3] then
-            local at = self:Entrance(e[3], e[4])
-            if at then return { at[1], at[2], at[3], e[3] .. " (entrance)" } end
+            local place = self:DropPlace(e[3], e[4])
+            if place then return place end
         end
     end
     return nil
@@ -103,6 +197,14 @@ end
 function Map:Show(place)
     if not place then return false, "no place on the map known for this source" end
     local mapID, x, y = place[1], place[2], place[3]
+    -- Only the zone is known: open its map (no pin to place).
+    if place.zoneOnly then
+        if OpenWorldMap and not gamepad() and not InCombatLockdown() then
+            OpenWorldMap(mapID)
+            return true, true
+        end
+        return false, "the entrance isn't marked on the game's maps; it's in " .. place.zoneOnly
+    end
     if not (C_Map and C_Map.SetUserWaypoint and UiMapPoint) then return false, "this client has no map pins" end
     if C_Map.CanSetUserWaypointOnMap and not C_Map.CanSetUserWaypointOnMap(mapID) then
         return false, "the game doesn't allow a map pin there"
