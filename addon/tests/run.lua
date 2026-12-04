@@ -1618,12 +1618,12 @@ tests["enchants: read from the game's texts; planned ones replace the worn ones 
     local agiNow = now.ITEM_MOD_AGILITY_SHORT
     assert(plan.ITEM_MOD_AGILITY_SHORT == agiNow, "keep current: no change")
     E:Set(QM.me, 10, 20013)
-    now, plan = QM.Stats:Totals(QM.me)
+    plan = select(2, QM.Stats:Totals(QM.me))
     assert(plan.ITEM_MOD_AGILITY_SHORT == agiNow - 5 and plan.ITEM_MOD_STRENGTH_SHORT == 7, "replaced")
     local change = QM.Sheet:GearChange(QM.me)
     assert(change.agi == -5 and change.str == 7, "and on top of the character page")
     E:Set(QM.me, 10, 0)
-    _, plan = QM.Stats:Totals(QM.me)
+    plan = select(2, QM.Stats:Totals(QM.me))
     assert(plan.ITEM_MOD_AGILITY_SHORT == agiNow - 5, "no enchant: the worn one comes off")
     -- In the window: the enchant slot beside Hands, its menu lists AtlasLoot's glove enchants.
     storageEnchanting()
