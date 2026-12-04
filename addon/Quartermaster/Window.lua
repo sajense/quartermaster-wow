@@ -346,47 +346,29 @@ function W:BuildEnchant(f, slot, col)
     e:SetSize(ENCHANT, ENCHANT)
     e:SetFrameLevel(slot:GetFrameLevel())
     if col == 1 then
-        e:SetPoint("BOTTOMLEFT", slot, "BOTTOMRIGHT", 4, 0)
+        e:SetPoint("BOTTOMLEFT", slot, "BOTTOMRIGHT", 5, 1)
     elseif col == 2 then
-        e:SetPoint("BOTTOMRIGHT", slot, "BOTTOMLEFT", -4, 0)
+        e:SetPoint("BOTTOMRIGHT", slot, "BOTTOMLEFT", -5, 1)
     else
-        e:SetPoint("BOTTOM", slot, "TOP", 0, 4)
+        e:SetPoint("BOTTOM", slot, "TOP", 0, 5)
     end
-    e.bg = e:CreateTexture(nil, "BACKGROUND")
-    e.bg:SetColorTexture(0, 0, 0, 0.8)
-    e.bg:SetAllPoints()
+    -- The character page's slot frame, small: it matches the gear slots.
+    e.slotFrame = e:CreateTexture(nil, "BACKGROUND")
+    e.slotFrame:SetAtlas("UI-Character-Info-GearSlot")
+    e.slotFrame:SetPoint("TOPLEFT", -3, 3)
+    e.slotFrame:SetPoint("BOTTOMRIGHT", 3, -3)
     e.icon = e:CreateTexture(nil, "ARTWORK")
-    e.icon:SetPoint("TOPLEFT", 1, -1)
-    e.icon:SetPoint("BOTTOMRIGHT", -1, 1)
+    e.icon:SetAllPoints()
     e.border = e:CreateTexture(nil, "OVERLAY")
     e.border:SetTexture("Interface\\Common\\WhiteIconFrame")
     e.border:SetAllPoints()
     e:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
     e.slotID = slot.slotID
-    function e.GenerateMenu() end
-    function e.IsMenuOpen() return QM.Choice.owner == e and QM.Choice:IsOpen() end
-    e.menuGen = function(_, root) W:EnchantMenu(root, e.slotID) end
-    e:SetScript("OnClick", function(btn) QM.Choice:Open(btn) end)
+    e:SetScript("OnClick", function(btn) W:SelectEnchant(btn.slotID) end)
     e:SetScript("OnEnter", function(btn) W:EnchantTooltip(btn) end)
     e:SetScript("OnLeave", function() GameTooltip:Hide() end)
     f.enchants = f.enchants or {}
     f.enchants[slot.slotID] = e
-end
-
-local KEEP = "keep"
-function W:EnchantMenu(root, slotID)
-    local key, E = self.key, QM.Enchants
-    root:CreateTitle("Enchant: " .. QM.Slots:Name(slotID))
-    local function current() local p = E:Planned(key, slotID) return p == nil and KEEP or p end
-    local now = E:CurrentText(key, slotID)
-    root:CreateRadio(now and ("Keep current enchant (" .. now .. ")") or "Keep current enchant",
-        function(v) return current() == v end, function() E:Set(key, slotID, nil) end, KEEP)
-    root:CreateRadio("No enchant", function(v) return current() == v end, function() E:Set(key, slotID, 0) end, 0)
-    for _, spellID in ipairs(E:For(slotID)) do
-        local summary = E:Summary(E:Stats(spellID))
-        root:CreateRadio(E:Name(spellID) .. (summary ~= "" and ("  |cff20ff20" .. summary .. "|r") or ""),
-            function(v) return current() == v end, function(v) E:Set(key, slotID, v) end, spellID)
-    end
 end
 
 function W:EnchantTooltip(btn)
@@ -405,7 +387,8 @@ function W:EnchantTooltip(btn)
         local why = E.scanning and "The list of enchants is still loading." or "No enchants found for this slot."
         GameTooltip:AddLine(why, 0.5, 0.5, 0.5, true)
     end
-    GameTooltip:AddLine("Click: choose the enchant for this plan. The Stats tab counts it.", 0.5, 0.5, 0.5, true)
+    GameTooltip:AddLine("Click: search the enchants for this slot. The Stats tab counts the planned one.",
+        0.5, 0.5, 0.5, true)
     GameTooltip:Show()
 end
 
@@ -715,7 +698,14 @@ function W:BuildList(f)
         end)
         b:SetScript("OnEnter", function(btn)
             local item = btn.item
-            if item and item.itemID then W:ItemTooltip(btn, item.itemID, item.hint, item.slotID) end
+            if item and item.itemID then
+                W:ItemTooltip(btn, item.itemID, item.hint, item.slotID)
+            elseif item and item.spellID then
+                GameTooltip:SetOwner(btn, "ANCHOR_RIGHT")
+                GameTooltip:SetSpellByID(item.spellID)
+                GameTooltip:AddLine("Click: plan this enchant", 0.5, 0.5, 0.5)
+                GameTooltip:Show()
+            end
         end)
         f.rows[i] = b
     end
@@ -778,9 +768,15 @@ function W:BuildSlotTab(f)
     -- Where the planned item comes from, on the map.
     local map = button(f, "QuartermasterShowOnMap", "Show on map", 120, function() W:ShowOnMap() end)
     map:SetPoint("BOTTOMLEFT", RIGHT_X + 6, 76)
+    map:SetMotionScriptsWhileDisabled(true)
     map:SetScript("OnEnter", function(b)
         local place = b.place
-        if place then textTooltip(b, "Show on map", place[4] .. "\nSets the game's map pin and shows the way.") end
+        if place then
+            textTooltip(b, "Show on map", place[4] .. "\nPlaces the game's map pin and tracks it.")
+        else
+            textTooltip(b, "Show on map", "No map location known for this source yet. Known: dungeon and raid "
+                .. "entrances, and vendors, quest givers and creatures you have seen.")
+        end
     end)
     map:SetScript("OnLeave", function() GameTooltip:Hide() end)
     f.mapButton = map
@@ -1088,8 +1084,52 @@ function W:FinishEditing()
     if f and f.rename:HasFocus() then f.rename:ClearFocus() end
 end
 
+-- Search the enchants of a slot in the Slot tab (the same search box).
+function W:SelectEnchant(slotID)
+    self:FinishEditing()
+    self.slotID, self.enchantSlot = slotID, slotID
+    self.results, self.searching, self.searchOpts = nil, false, nil
+    self.offset = 0
+    self.tab = TAB_SLOT
+    if self.frame then self.frame.search:SetText("") end
+    self:Refresh()
+end
+
+-- The enchants of the slot being searched: keep / none first, then the
+-- matches (name or what it gives), current one marked.
+function W:EnchantItems()
+    local key, E, slotID = self.key, QM.Enchants, self.enchantSlot
+    local filter = (self.frame.search:GetText() or ""):lower()
+    local planned = E:Planned(key, slotID)
+    local now = E:CurrentText(key, slotID)
+    local items = {
+        { custom = true, icon = 136244, name = "Keep current enchant", picked = planned == nil,
+          sub = now and ("On the gear now: " .. now) or "No enchant on the gear now",
+          onClick = function() E:Set(key, slotID, nil) end },
+        { custom = true, icon = 136244, grey = true, name = "No enchant", picked = planned == 0,
+          sub = "Takes the current enchant off in the plan",
+          onClick = function() E:Set(key, slotID, 0) end },
+    }
+    for _, spellID in ipairs(E:For(slotID)) do
+        local name = E:Name(spellID)
+        local summary = E:Summary(E:Stats(spellID))
+        if filter == "" or name:lower():find(filter, 1, true) or summary:lower():find(filter, 1, true) then
+            items[#items + 1] = {
+                custom = true, spellID = spellID, icon = E:Icon(spellID), name = name, picked = planned == spellID,
+                sub = summary ~= "" and ("|cff20ff20" .. summary .. "|r") or "Effect not counted in the stats",
+                onClick = function() E:Set(key, slotID, spellID) end,
+            }
+        end
+    end
+    return items
+end
+
 function W:Select(slotID)
     self:FinishEditing()
+    if self.enchantSlot then
+        self.enchantSlot = nil
+        if self.frame then self.frame.search:SetText("") end    -- the enchant filter isn't a gear search
+    end
     self.slotID = slotID
     self.offset = 0
     self.tab = TAB_SLOT
@@ -1101,7 +1141,7 @@ function W:Select(slotID)
 end
 
 function W:RowCount()
-    if self.tab == TAB_SLOT and not self.results then return SLOT_ROWS end
+    if self.tab == TAB_SLOT and not self.results and not self.enchantSlot then return SLOT_ROWS end
     return self.tab == TAB_SLOT and MAX_ROWS - 1 or MAX_ROWS
 end
 
@@ -1166,6 +1206,10 @@ end
 
 function W:RunSearch()
     local text = self.frame and self.frame.search:GetText() or ""
+    if self.enchantSlot then           -- filtering the enchant list
+        self.offset = 0
+        return self:Refresh()
+    end
     if #text < 2 and not QM.Search:ParseItem(text) then
         self.results, self.searching, self.searchOpts = nil, false, nil
         self:Refresh()
@@ -1453,6 +1497,15 @@ function W:DrawList(y)
         b.strike:Hide()
         if item and item.header then
             showHeader(b, item.header, item.sub)
+        elseif item and item.custom then
+            b.icon:SetTexture(item.icon)
+            b.icon:SetDesaturated(item.grey == true)
+            b.icon:SetVertexColor(1, 1, 1)
+            b.icon:Show()
+            b.iconFrame:Show()
+            b.name:SetText((item.picked and "|TInterface\\RaidFrame\\ReadyCheck-Ready:0|t " or "") .. item.name)
+            b.name:SetTextColor(1, 0.82, 0)
+            b.sub:SetText(item.sub or "")
         elseif item and item.empty then
             b.icon:SetTexture(emptyIcon(item.slotID))
             b.icon:SetDesaturated(true)
@@ -1652,13 +1705,18 @@ function W:Refresh()
     self:DrawSlots()
 
     local slotTab, statsTab = self.tab == TAB_SLOT, self.tab == TAB_STATS
-    local searching = slotTab and self.results ~= nil
+    local searching = slotTab and (self.results ~= nil or self.enchantSlot ~= nil)
     f.search:SetShown(slotTab)
+    local hint = f.search.Instructions             -- SearchBoxTemplate's grey hint text
+    if type(hint) == "table" and hint.SetText then
+        hint:SetText(self.enchantSlot and "Search enchants" or gs("SEARCH", "Search"))
+    end
     f.slotOnly:SetShown(slotTab)
     f.noteLabel:SetShown(slotTab and not searching)
     local planned = slotTab and not searching and QM.Wishlist:Get(self.key, self.slotID)[1]
     f.mapButton.place = planned and QM.Map:For(planned) or nil
-    f.mapButton:SetShown(f.mapButton.place ~= nil)
+    f.mapButton:SetShown(planned and #QM.Sources:Entries(planned) > 0 or false)
+    f.mapButton:SetEnabled(f.mapButton.place ~= nil)
     -- "Use equipped" when something is equipped there that isn't planned.
     local c = QM.db.chars[self.key]
     local worn = c and c.equipped and c.equipped[self.slotID]
@@ -1688,7 +1746,13 @@ function W:Refresh()
         self:DrawStats()
         return
     end
-    if searching then
+    if slotTab and self.enchantSlot then
+        self.items = self:EnchantItems()
+        f.heading:SetText("Enchant: " .. slotName)
+        f.info:SetText(QM.Enchants.scanning and "|cff999999The list of enchants is still loading.|r"
+            or "|cff999999Type to filter by name or stat. Click an enchant to plan it; "
+                .. "select a gear slot to go back.|r")
+    elseif searching then
         self.items = self:SearchItems()
         local where = QM.db.settings.searchSlotOnly and (" for " .. slotName) or ""
         f.heading:SetText(#self.items .. " found" .. where .. (self.searching and "…" or ""))

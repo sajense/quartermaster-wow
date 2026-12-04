@@ -77,7 +77,7 @@ local function contentCount(store)
 end
 
 -- index[itemID] = { { kind, a, b }, ... } in the bundled table's shape:
---   { "drop", boss, instance } / { "crafted", profession, category } /
+--   { "drop", boss, instance, instanceMapID } / { "crafted", profession, category } /
 --   { "reputation", faction, standing } / { "pvp", list, group } / { "other", list, group }
 function AL:Index()
     local store = storage()
@@ -104,7 +104,8 @@ function AL:Index()
                                             itemID = craftedItem(itemID)
                                         end
                                         if type(itemID) == "number" and itemID > 0 then
-                                            local entry = { kind, who, place }
+                                            local entry = { kind, who, place,
+                                                kind == "drop" and tonumber(content.InstanceID) or nil }
                                             if kind == "crafted" or kind == "reputation"
                                                 or kind == "pvp" or kind == "other" then
                                                 entry = { kind, place, who }

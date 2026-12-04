@@ -61,11 +61,19 @@ end
 function Toast:Message(itemID)
     local who = QM.Wishlist:WhoWants(itemID)
     if #who == 0 then return nil end
+    -- Yours only while you still needed it: not a second copy of something
+    -- you already had (two of one ring planned count as two).
+    local needed = 0
+    for _, row in ipairs(QM.Wishlist:Rows(QM.me)) do
+        if row.pick == itemID then needed = needed + 1 end
+    end
+    local stillNeeded = QM.Inventory:Count(QM.me, itemID) <= needed
     local mine, alt
     for _, w in ipairs(who) do
-        if w.key == QM.me and not mine then mine = w end
+        if w.key == QM.me and not mine and (w.rank > 1 or stillNeeded) then mine = w end
         if w.key ~= QM.me and not alt then alt = w end
     end
+    if not mine and not alt then return nil end
     local w = mine or alt
     local rank = w.rank == 1 and "" or (", alternative " .. (w.rank - 1))
     local text

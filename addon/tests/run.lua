@@ -49,6 +49,8 @@ local ITEMS = {
               stats = { ITEM_MOD_HIT_RATING_SHORT = 3, ITEM_MOD_CRIT_RATING_SHORT = 2 } },
     [154] = { name = "Edgemaster's Handguards", equipLoc = "INVTYPE_HAND", quality = 3,
               stats = { ITEM_MOD_EXPERTISE_RATING_SHORT = 10 } },
+    [155] = { name = "Gloves of Holy Might", equipLoc = "INVTYPE_HAND", quality = 3,
+              stats = { ITEM_MOD_STRENGTH_SHORT = 10 } },
     [111] = { name = "Libram of Fervor", equipLoc = "INVTYPE_RELIC", quality = 3 },
     [112] = { name = "Skul's Ghastly Touch", equipLoc = "INVTYPE_RANGEDRIGHT", quality = 3 },
 }
@@ -1612,6 +1614,11 @@ tests["enchants: read from the game's texts; planned ones replace the worn ones 
     local now, plan = QM.Stats:Totals(QM.me)
     local agiNow = now.ITEM_MOD_AGILITY_SHORT
     assert(plan.ITEM_MOD_AGILITY_SHORT == agiNow, "keep current: no change")
+    QM.Wishlist:Add(QM.me, 155, 10)                   -- other gloves planned: the enchant stays on the old ones
+    local _, other = QM.Stats:Totals(QM.me)
+    assert((other.ITEM_MOD_AGILITY_SHORT or 0) == agiNow - 5 + (wow.items[155].stats.ITEM_MOD_AGILITY_SHORT or 0)
+        - (wow.items[101].stats.ITEM_MOD_AGILITY_SHORT or 0), "a new item comes without the old enchant")
+    QM.Wishlist:Remove(QM.me, 155)
     E:Set(QM.me, 10, 20013)
     plan = select(2, QM.Stats:Totals(QM.me))
     assert(plan.ITEM_MOD_AGILITY_SHORT == agiNow - 5 and plan.ITEM_MOD_STRENGTH_SHORT == 7, "replaced")
@@ -1628,9 +1635,19 @@ tests["enchants: read from the game's texts; planned ones replace the worn ones 
     slash("")
     local b = wow.named.QuartermasterEnchant10
     assert(b and b.shown)
-    wow.click(b)
-    wow.click(choiceRow("Enchant Gloves - Greater Agility"))
+    wow.click(b)                                      -- searches this slot's enchants, like gear
+    assert(win().heading.text == "Enchant: Hands")
+    assert(row(1).item.name == "Keep current enchant")
+    assert(row(2).item.name == "No enchant" and row(2).item.picked, "set above")
+    assert(#shownRows() == 5)
+    typeSearch("strength")                            -- by name or stat
+    assert(#shownRows() == 3 and row(3).item.name == "Enchant Gloves - Greater Strength")
+    has(row(3).sub.text, "+7 Strength")
+    typeSearch("greater agility")
+    wow.click(row(3))
     assert(E:Planned(QM.me, 10) == 20012)
+    wow.click(slotButton(10))
+    assert(win().heading.text == "Hands", "a gear slot goes back to the gear")
     wow.runScript(b, "OnEnter")
     has(table.concat(wow.tip.lines, "\n"), "Planned: Enchant Gloves - Greater Agility (+7 Agility)")
     assert(wow.named.QuartermasterEnchant1 == nil, "no enchant slot on the head")
@@ -1693,6 +1710,15 @@ tests["toast: getting a planned item, for you or an alt; not when equipping"] = 
     assert(toast and toast.name.text == "Backwood Helm")
     assert(toast.text.text == "Head", toast.text.text)
     has(printed(), "Backwood Helm")
+    -- A second Backwood Helm: you already have the one you planned.
+    toast:Hide()
+    wow.bags[0][4] = { itemID = 101 }
+    wow.fire("BAG_UPDATE_DELAYED")
+    wow.runTimers()
+    assert(not toast.shown, "not for a copy you didn't need")
+    wow.bags[0][4] = nil
+    wow.fire("BAG_UPDATE_DELAYED")
+    wow.runTimers()
     -- Take off the worn cap into the bags: not gained.
     toast:Hide()
     wow.equipped[1] = nil
@@ -1755,6 +1781,17 @@ tests["map: dungeon entrances and places seen in game; the game's own map pin"] 
     has(printed(), "Map pin placed: Deadmines (entrance)")
     wow.click(slotButton(7))
     assert(not button.shown, "nothing planned there")
+    -- A different name, but the same instance (map ID 36, from the Adventure Guide).
+    _G.EJ_GetInstanceInfo = function() return "The Deadmines", nil, nil, nil, nil, nil, nil, nil, nil, 36 end
+    QM.Map.entrances = nil
+    QM.db.drops[140] = nil
+    QM.db.found[140] = { { "drop", "Edwin VanCleef", "Deadmines (Westfall)", 36 } }
+    assert(QM.Map:For(140)[1] == 1415, "matched by the instance's map ID")
+    -- A source without a known place: the button is there, but greyed out.
+    QM.db.found[140] = { { "drop", "Somebody", "Nowhere Keep" } }
+    wow.click(slotButton(1))
+    assert(button.shown and button.disabled)
+    _G.EJ_GetInstanceInfo = nil
     _G.C_Map, _G.C_EncounterJournal, _G.UiMapPoint, _G.C_SuperTrack, _G.OpenWorldMap = nil, nil, nil, nil, nil
 end
 

@@ -232,7 +232,12 @@ function Enchants:Stats(spellID)
     if self.cache[spellID] then return self.cache[spellID] end
     local text = C_Spell and C_Spell.GetSpellDescription and C_Spell.GetSpellDescription(spellID)
     if not text or text == "" then
-        if C_Spell and C_Spell.RequestLoadSpellData then C_Spell.RequestLoadSpellData(spellID) end
+        -- Ask the game once; SPELL_DATA_LOAD_RESULT redraws when it's there.
+        self.requested = self.requested or {}
+        if not self.requested[spellID] and C_Spell and C_Spell.RequestLoadSpellData then
+            self.requested[spellID] = true
+            C_Spell.RequestLoadSpellData(spellID)
+        end
         return {}
     end
     self.cache[spellID] = self:Parse(text)
@@ -279,7 +284,18 @@ end
 
 function Enchants:Current(key, slotID) return self:Parse(self:CurrentText(key, slotID)) end
 
+-- Does the plan keep the worn item in this slot? An enchant stays on its
+-- item: a different planned item comes without the worn one's enchant.
+function Enchants:KeepsItem(key, slotID)
+    local planned = QM.Wishlist:Get(key, slotID)[1]
+    local c = QM.db.chars[key]
+    local worn = c and c.equipped and c.equipped[slotID]
+    return planned == nil or planned == worn
+end
+
 -- Stats of the enchants worn now, and with the plan: { key = value } each.
+-- In the plan: the planned enchant; with none planned, the worn enchant if
+-- the plan keeps the worn item, otherwise nothing.
 function Enchants:Totals(key)
     local now, plan = {}, {}
     local function add(t, stats) for k, v in pairs(stats) do t[k] = (t[k] or 0) + v end end
@@ -287,7 +303,11 @@ function Enchants:Totals(key)
         local cur = self:Current(key, slotID)
         add(now, cur)
         local p = self:Planned(key, slotID)
-        if p == nil then add(plan, cur) else add(plan, self:Stats(p)) end
+        if p ~= nil then
+            add(plan, self:Stats(p))
+        elseif self:KeepsItem(key, slotID) then
+            add(plan, cur)
+        end
     end
     return now, plan
 end
@@ -296,8 +316,21 @@ function Enchants:OnLogin()
     self:ScanWorn()
     C_Timer.After(8, function() self:Scan() end)       -- after the item names have a head start
     QM:On("PLAYER_EQUIPMENT_CHANGED", function() self:ScanWorn() end)
+    -- Enchanting worn gear changes the item, not the equipment.
+    QM:On("UNIT_INVENTORY_CHANGED", function(_, unit)
+        if unit == "player" then
+            self:ScanWorn()
+            QM:Fire("STATS_CHANGED")
+        end
+    end)
+    -- Spell texts arriving: redraw once, not once per enchant.
     QM:On("SPELL_DATA_LOAD_RESULT", function(_, spellID, ok)
-        if ok and self.cache and not self.cache[spellID] then QM:Fire("STATS_CHANGED") end
+        if not (ok and self.requested and self.requested[spellID]) or self.redrawQueued then return end
+        self.redrawQueued = true
+        C_Timer.After(0.5, function()
+            self.redrawQueued = false
+            QM:Fire("STATS_CHANGED")
+        end)
     end)
     QM:Listen("SOURCES_CHANGED", function() self.byslot = nil end)    -- AtlasLoot loaded more
 end
