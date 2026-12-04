@@ -153,6 +153,7 @@ commands.sources = function()
     print(string.format("  seen in game: %d sources for %d items (vendors, quest rewards, loot)", n, items))
     local part, count = QM.Index:Progress()
     print(string.format("  item names: %d known, %d%% looked through", count, math.floor(part * 100)))
+    print(string.format("  map: %d dungeon and raid entrances known", QM.Map:Entrances().count))
 end
 
 commands.note = function(arg)

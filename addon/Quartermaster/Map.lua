@@ -15,7 +15,7 @@
 local _, QM = ...
 local Map = QM:RegisterModule("Map", {})
 
-local CONTINENT = 2                      -- Enum.UIMapType.Continent
+local CONTINENT, ZONE = 2, 3             -- Enum.UIMapType
 
 local function norm(name)
     return name and name:lower():gsub("^the ", ""):gsub("[^%w]", "") or nil
@@ -33,23 +33,50 @@ function Map:Here()
     return { mapID, math.floor(x * 10000) / 10000, math.floor(y * 10000) / 10000 }
 end
 
--- Every dungeon and raid entrance the game marks, by name, once per session.
+-- Every dungeon and raid entrance the game marks on its continent and zone
+-- maps, once per session: by name, and by the instance's map ID (via the
+-- Adventure Guide's instance info), so names that differ still match.
 function Map:Entrances()
     if self.entrances then return self.entrances end
-    local out = {}
+    local byName, byMap, count = {}, {}, 0
     if C_Map and C_Map.GetMapChildrenInfo and C_EncounterJournal and C_EncounterJournal.GetDungeonEntrancesForMap then
         local world = C_Map.GetFallbackWorldMapID and C_Map.GetFallbackWorldMapID()
-        local ok, continents = pcall(C_Map.GetMapChildrenInfo, world or 947, CONTINENT, true)
-        for _, info in ipairs(ok and continents or {}) do
-            local ok2, list = pcall(C_EncounterJournal.GetDungeonEntrancesForMap, info.mapID)
-            for _, e in ipairs(ok2 and list or {}) do
+        local maps = {}
+        for _, kind in ipairs({ ZONE, CONTINENT }) do         -- zones first: closer maps
+            local ok, list = pcall(C_Map.GetMapChildrenInfo, world or 947, kind, true)
+            for _, info in ipairs(ok and list or {}) do maps[#maps + 1] = info.mapID end
+        end
+        for _, mapID in ipairs(maps) do
+            local ok, list = pcall(C_EncounterJournal.GetDungeonEntrancesForMap, mapID)
+            for _, e in ipairs(ok and list or {}) do
                 local x, y = e.position:GetXY()
-                out[norm(e.name)] = { info.mapID, x, y, e.name }
+                local at = { mapID, x, y, e.name }
+                local key = norm(e.name)
+                if key and not byName[key] then
+                    byName[key] = at
+                    count = count + 1
+                end
+                if e.journalInstanceID and EJ_GetInstanceInfo then
+                    local ok2, instanceMap = pcall(function()
+                        return select(10, EJ_GetInstanceInfo(e.journalInstanceID))
+                    end)
+                    if ok2 and instanceMap and not byMap[instanceMap] then byMap[instanceMap] = at end
+                end
             end
         end
     end
-    self.entrances = out
-    return out
+    self.entrances = { byName = byName, byMap = byMap, count = count }
+    return self.entrances
+end
+
+-- An instance's entrance: by its map ID, else by name (also without a
+-- wing: "Scarlet Monastery - Library" finds "Scarlet Monastery").
+function Map:Entrance(name, instanceMap)
+    local e = self:Entrances()
+    if instanceMap and e.byMap[instanceMap] then return e.byMap[instanceMap] end
+    if not name then return nil end
+    return e.byName[norm(name)] or e.byName[norm(name:match("^(.-) %- ") or "")]
+        or e.byName[norm(name:match("^(.-): ") or "")]
 end
 
 -- The first source of an item that has a place on the map:
@@ -60,7 +87,7 @@ function Map:For(itemID)
             return { e.map[1], e.map[2], e.map[3], QM.Sources:Text(e) }
         end
         if e[1] == "drop" and e[3] then
-            local at = self:Entrances()[norm(e[3])]
+            local at = self:Entrance(e[3], e[4])
             if at then return { at[1], at[2], at[3], e[3] .. " (entrance)" } end
         end
     end

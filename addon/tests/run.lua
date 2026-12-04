@@ -1628,9 +1628,19 @@ tests["enchants: read from the game's texts; planned ones replace the worn ones 
     slash("")
     local b = wow.named.QuartermasterEnchant10
     assert(b and b.shown)
-    wow.click(b)
-    wow.click(choiceRow("Enchant Gloves - Greater Agility"))
+    wow.click(b)                                      -- searches this slot's enchants, like gear
+    assert(win().heading.text == "Enchant: Hands")
+    assert(row(1).item.name == "Keep current enchant")
+    assert(row(2).item.name == "No enchant" and row(2).item.picked, "set above")
+    assert(#shownRows() == 5)
+    typeSearch("strength")                            -- by name or stat
+    assert(#shownRows() == 3 and row(3).item.name == "Enchant Gloves - Greater Strength")
+    has(row(3).sub.text, "+7 Strength")
+    typeSearch("greater agility")
+    wow.click(row(3))
     assert(E:Planned(QM.me, 10) == 20012)
+    wow.click(slotButton(10))
+    assert(win().heading.text == "Hands", "a gear slot goes back to the gear")
     wow.runScript(b, "OnEnter")
     has(table.concat(wow.tip.lines, "\n"), "Planned: Enchant Gloves - Greater Agility (+7 Agility)")
     assert(wow.named.QuartermasterEnchant1 == nil, "no enchant slot on the head")
@@ -1755,6 +1765,17 @@ tests["map: dungeon entrances and places seen in game; the game's own map pin"] 
     has(printed(), "Map pin placed: Deadmines (entrance)")
     wow.click(slotButton(7))
     assert(not button.shown, "nothing planned there")
+    -- A different name, but the same instance (map ID 36, from the Adventure Guide).
+    _G.EJ_GetInstanceInfo = function() return "The Deadmines", nil, nil, nil, nil, nil, nil, nil, nil, 36 end
+    QM.Map.entrances = nil
+    QM.db.drops[140] = nil
+    QM.db.found[140] = { { "drop", "Edwin VanCleef", "Deadmines (Westfall)", 36 } }
+    assert(QM.Map:For(140)[1] == 1415, "matched by the instance's map ID")
+    -- A source without a known place: the button is there, but greyed out.
+    QM.db.found[140] = { { "drop", "Somebody", "Nowhere Keep" } }
+    wow.click(slotButton(1))
+    assert(button.shown and button.disabled)
+    _G.EJ_GetInstanceInfo = nil
     _G.C_Map, _G.C_EncounterJournal, _G.UiMapPoint, _G.C_SuperTrack, _G.OpenWorldMap = nil, nil, nil, nil, nil
 end
 
