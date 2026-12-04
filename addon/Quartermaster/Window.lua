@@ -1124,10 +1124,10 @@ function W:EnchantItems()
     local items = {
         { custom = true, icon = 136244, name = "Keep current enchant", picked = planned == nil,
           sub = now and ("On the gear now: " .. now) or "No enchant on the gear now",
-          onClick = function() E:Set(key, slotID, nil) end },
+          onClick = function() E:Set(key, slotID, nil) self:EndSearch() end },
         { custom = true, icon = 136244, grey = true, name = "No enchant", picked = planned == 0,
           sub = "Takes the current enchant off in the plan",
-          onClick = function() E:Set(key, slotID, 0) end },
+          onClick = function() E:Set(key, slotID, 0) self:EndSearch() end },
     }
     -- Like the gear search: results once you type.
     if #filter < 2 then return items end
@@ -1138,11 +1138,20 @@ function W:EnchantItems()
             items[#items + 1] = {
                 custom = true, spellID = spellID, icon = E:Icon(spellID), name = name, picked = planned == spellID,
                 sub = summary ~= "" and ("|cff20ff20" .. summary .. "|r") or "Effect not counted in the stats",
-                onClick = function() E:Set(key, slotID, spellID) end,
+                onClick = function() E:Set(key, slotID, spellID) self:EndSearch() end,
             }
         end
     end
     return items
+end
+
+-- Close the search (gear or enchants) and show the slot.
+function W:EndSearch()
+    self.results, self.searching, self.searchOpts, self.enchantSlot = nil, false, nil, nil
+    self.searchGen = (self.searchGen or 0) + 1         -- a search still running is dropped
+    self.offset = 0
+    if self.frame then self.frame.search:SetText("") end
+    self:Refresh()
 end
 
 function W:Select(slotID)
@@ -1360,9 +1369,13 @@ function W:SearchItems()
             sub = sub,
             hint = "Click: plan it for " .. slotName .. ". Right-click: add as an alternative",
             onClick = function(mouse)
-                local slot, why = QM.Wishlist:Add(key, r.itemID, target, mouse == "RightButton")
+                local alternative = mouse == "RightButton"
+                local slot, why = QM.Wishlist:Add(key, r.itemID, target, alternative)
                 if slot then
                     self.slotID = slot
+                    -- Planned: the search is done, back to the slot. Adding an
+                    -- alternative keeps the results, for adding more.
+                    if not alternative then return self:EndSearch() end
                     self:Refresh()
                 else
                     QM:Print("can't add %s: %s", QM:ItemText(r.itemID), why)
