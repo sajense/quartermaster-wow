@@ -158,7 +158,8 @@ commands.sources = function()
     local guide = 0
     for _ in pairs(QM.Map:JournalIDs()) do guide = guide + 1 end
     print(string.format("  map: %d dungeon and raid entrances marked on the game's maps; %d instances in the "
-        .. "Adventure Guide (their zones are used when the entrance isn't marked)", QM.Map:Entrances().count, guide))
+        .. "Adventure Guide; %d dungeon maps in the game (their zones are used when the entrance isn't marked)",
+        QM.Map:Entrances().count, guide, QM.Map:DungeonMaps().count))
 end
 
 commands.note = function(arg)
