@@ -148,21 +148,21 @@ commands.map = function(arg)
 end
 
 commands.sources = function()
-    QM:Print(QM.AtlasLoot:Status())
+    local covered, placed = 0, 0
+    for _, list in pairs(_G.QuartermasterQuestie or {}) do
+        covered = covered + 1
+        for _, e in ipairs(list) do
+            if e.map then placed = placed + 1 break end
+        end
+    end
+    QM:Print("QuestieDB (bundled): sources for %d items, %d with a place on the map", covered, placed)
+    print("  " .. QM.AtlasLoot:Status())
     print("  " .. QM.Journal:WalkStatus())
     local n, items = 0, 0
     for _, list in pairs(QM.db.found) do n, items = n + #list, items + 1 end
     print(string.format("  seen in game: %d sources for %d items (vendors, quest rewards, loot)", n, items))
     local part, count = QM.Index:Progress()
     print(string.format("  item names: %d known, %d%% looked through", count, math.floor(part * 100)))
-    local items, placed = 0, 0
-    for _, list in pairs(_G.QuartermasterQuestie or {}) do
-        items = items + 1
-        for _, e in ipairs(list) do
-            if e.map then placed = placed + 1 break end
-        end
-    end
-    print(string.format("  QuestieDB (bundled): sources for %d items, %d with a place on the map", items, placed))
     local guide = 0
     for _ in pairs(QM.Map:JournalIDs()) do guide = guide + 1 end
     print(string.format("  map: %d dungeon and raid entrances marked on the game's maps; %d instances in the "
