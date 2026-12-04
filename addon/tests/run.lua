@@ -655,10 +655,12 @@ tests["window: search fills the list; click adds the pick, right-click a backup"
     assert(win().heading.text == "1 found for Head", win().heading.text)
     wow.click(row(1))
     assert(QM.Wishlist:Get(QM.me, 1)[1] == 102)
+    assert(win().heading.text == "Head" and win().search:GetText() == "", "planned: the search closes")
     typeSearch("helm")
     assert(row(1).sub.text == "Tendris, Dire Maul", row(1).sub.text)
     wow.click(row(1), "RightButton")
     assert(QM.Wishlist:Get(QM.me, 1)[2] == 101, "added as backup")
+    has(win().heading.text, "found", "an alternative keeps the results")
     typeSearch("")
     assert(win().heading.text == "Head", win().heading.text)
 end
@@ -1705,6 +1707,7 @@ tests["enchants: read from the game's texts; planned ones replace the worn ones 
     typeSearch("greater agility")
     wow.click(row(3))
     assert(E:Planned(QM.me, 10) == 20012)
+    assert(win().heading.text == "Hands" and win().search:GetText() == "", "picked: back to the slot")
     wow.click(slotButton(10))
     assert(win().heading.text == "Hands", "a gear slot goes back to the gear")
     wow.runScript(b, "OnEnter")
@@ -1887,23 +1890,42 @@ end
 
 tests["map: no guide: zone from AtlasLoot's instance map, entrance from the zone's map link"] = function()
     local QM = boot(nil, function()
-        local function vec(x, y) return { GetXY = function() return x, y end } end
         _G.C_Map = {
             GetMapChildrenInfo = function() return {} end,
             GetMapInfo = function(id)
                 return ({ [1581] = { name = "The Deadmines", mapType = 4, parentMapID = 1436 },
                           [1436] = { name = "Westfall", mapType = 3, parentMapID = 1415 } })[id]
             end,
-            GetMapLinksForMap = function(zone)
-                if zone == 1436 then return { { linkedUiMapID = 1581, position = vec(0.42, 0.72) } } end
-                return {}
-            end,
         }
         _G.C_EncounterJournal = { GetDungeonEntrancesForMap = function() return {} end }
     end)
+    -- Classic Era's map ID from AtlasLoot names another place here: not used;
+    -- the game's own dungeon map of that name is.
+    local getInfo = _G.C_Map.GetMapInfo
+    _G.C_Map.GetMapInfo = function(id)
+        if id == 1581 then return { name = "Somewhere Else", mapType = 4, parentMapID = 1 } end
+        if id == 291 then return { name = "The Deadmines", mapType = 4, parentMapID = 1436 } end
+        return getInfo(id)
+    end
+    _G.C_Map.GetMapLinksForMap = function(zone)
+        local at = { GetXY = function() return 0.4, 0.7 end }
+        if zone == 1436 then return { { linkedUiMapID = 291, position = at } } end
+        return {}
+    end
+    QM.db.drops[141] = { { instance = "The Deadmines", boss = "Rhahk'Zor" } }
+    QM.AtlasLoot.Entries = function() return { { "drop", "Rhahk'Zor", "The Deadmines", 36, 1581 } } end
+    local own = QM.Map:For(141)
+    assert(own and own[1] == 1436 and own[2] == 0.4, "the game's own Deadmines map, by name")
+    _G.C_Map.GetMapInfo = getInfo
+    QM.Map.dungeonMaps = nil
     -- The guide found the drop (no IDs); AtlasLoot knows the same drop with its maps.
     QM.db.drops[140] = { { instance = "The Deadmines", boss = "Edwin VanCleef" } }
     QM.AtlasLoot.Entries = function() return { { "drop", "Edwin VanCleef", "The Deadmines", 36, 1581 } } end
+    _G.C_Map.GetMapLinksForMap = function(zone)
+        local at = { GetXY = function() return 0.42, 0.72 end }
+        if zone == 1436 then return { { linkedUiMapID = 1581, position = at } } end
+        return {}
+    end
     local place = QM.Map:For(140)
     assert(place and place[1] == 1436 and place[2] == 0.42 and not place.zoneOnly, "the map link into the dungeon")
     _G.C_Map.GetMapLinksForMap = function() return {} end

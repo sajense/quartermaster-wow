@@ -35,7 +35,7 @@ end
 
 -- The zone and continent maps to look on: the world map's children, or,
 -- when that gives none, every map ID the game knows (once).
-local MAX_MAP = 3000
+local MAX_MAP = 5000
 local function mapsToSearch()
     local maps = {}
     local world = C_Map.GetFallbackWorldMapID and C_Map.GetFallbackWorldMapID()
@@ -139,6 +139,36 @@ local function zoneFrom(mapID)
     end
 end
 
+-- The game's dungeon maps by name: { [norm name] = uiMapID }, read once from
+-- every map ID the game knows (the map's own data, no other source).
+local DUNGEON = 4                        -- Enum.UIMapType.Dungeon
+function Map:DungeonMaps()
+    if self.dungeonMaps then return self.dungeonMaps end
+    local byName, count = {}, 0
+    if C_Map and C_Map.GetMapInfo then
+        for id = 1, MAX_MAP do
+            local ok, info = pcall(C_Map.GetMapInfo, id)
+            if ok and info and info.mapType == DUNGEON and info.name then
+                local key = norm(info.name)
+                -- Several floors share a name: the first one that's in a zone.
+                if key and not byName[key] and zoneFrom(id) then
+                    byName[key] = id
+                    count = count + 1
+                end
+            end
+        end
+    end
+    self.dungeonMaps = { byName = byName, count = count }
+    return self.dungeonMaps
+end
+
+local function dungeonMap(name)
+    if not name then return nil end
+    local byName = Map:DungeonMaps().byName
+    return byName[norm(name)] or byName[norm(name:match("^(.-) %- ") or "")]
+        or byName[norm(name:match("^(.-): ") or "")] or byName[norm(name:match("^(.-) %(") or "")]
+end
+
 -- The zone an instance is in, from the Adventure Guide's instance map.
 local function zoneOf(id)
     local ok, areaMap = pcall(function() return select(7, EJ_GetInstanceInfo(id)) end)
@@ -175,6 +205,15 @@ function Map:DropPlace(instance, instanceMap, uiMap)
     if at then return { at[1], at[2], at[3], instance .. " (entrance)" } end
     local zone, zoneName
     if id then zone, zoneName = zoneOf(id) end
+    -- The game's own dungeon map of that name; AtlasLoot's map ID only when
+    -- it names the same place in this client (its IDs are Classic Era's).
+    local own = dungeonMap(instance)
+    if own then
+        uiMap = own
+    elseif uiMap then
+        local ok, info = pcall(C_Map.GetMapInfo, uiMap)
+        if not (ok and info and info.name and norm(info.name) == norm(instance)) then uiMap = nil end
+    end
     if not zone and uiMap then zone, zoneName = zoneFrom(uiMap) end
     if zone then
         local x, y = markOnZone(zone, uiMap, instance)
