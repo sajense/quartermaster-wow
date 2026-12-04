@@ -85,14 +85,16 @@ slots.
   world drops) comes from item names the add-on learns from the game in
   the background after you log in: the first time takes a few minutes and
   the window shows how far it is; then it's kept for the account.
-- **Where to get it:** from **AtlasLoot Classic Forever** when it's
-  installed (the most used loot addon for WoW Forever): dungeon and raid
-  drops, crafting, reputation and PvP rewards, known from the start. On
-  top of that, what WoW Forever itself shows: boss drops read from the Adventure Guide's loot
-  tables (once, in the background), and what you see as you play: a
-  vendor's gear, a quest's rewards, what you loot from a creature. Shared
-  by all your characters; plus your own notes. `/qm sources` shows what's
-  been learned. Gathered into a farm list.
+- **Where to get it:** from QuestieDB's WoW Forever data, bundled with the
+  add-on (see Credits): quest rewards with the quest's level (only your
+  side's quests and vendors), vendors, creature and container drops, and
+  world drops, for about 6,000 pieces of gear. On top of that, what WoW
+  Forever itself shows you as you play: a vendor's gear, a quest's
+  rewards, what you loot from a creature. **AtlasLoot Classic Forever** is
+  optional: when it's installed, it adds crafting, reputation and PvP
+  rewards. Shared by all your characters; plus your own notes.
+  `/qm sources` shows what's known. Gathered into a farm list, by zone or
+  dungeon.
 - **Enchants:** a small enchant slot on the outer side of each slot that takes one
   (back, chest, wrist, hands, feet, main and off hand). Click it to search
   that slot's enchants by name or stat, like gear, and pick one for the
@@ -109,10 +111,13 @@ slots.
   two-handers, "Shield" only on shields. A planned enchant that no longer
   fits is shown in red and not counted.
 - **On the map:** "Show on map" in the slot view (and `/qm map <item>`, or a
-  Farm group) sets the game's own map pin on the source and shows the way:
-  the dungeon's entrance for drops (from the game's map, matched by name
-  or the instance itself), or where you saw
-  the vendor, quest giver or creature.
+  Farm group) sets the game's own map pin on the source and shows the way.
+  Where you saw the vendor, quest giver or creature yourself comes first;
+  otherwise the place comes from QuestieDB's WoW Forever data, bundled
+  with the add-on (see Credits): quest givers, vendors and creatures for
+  over 5,000 pieces of gear, and the entrance of every dungeon and raid
+  for its drops (WoW Forever's own maps and Adventure Guide show none).
+  Your faction's vendor or quest giver is picked first.
 - **Right-click a slot on the game's character page** to open Quartermaster
   on that slot; the slot's tooltip shows what's planned there.
 - **Toast when you get a planned item** (looted, bought, from the mail),
@@ -208,7 +213,27 @@ python3 -m pytest tools/tests           # data tools
 python3 tools/check_api.py <wow-ui-source>/Interface/AddOns/Blizzard_APIDocumentationGenerated \
     --ui-dir <wow-ui-source>/Interface/AddOns --flavor forever --client-version "1.60.1 (71139)"
 python3 tools/build_items.py ItemSparse.csv --build "1.60.1 (71139)"   # bundled item index
+texlua tools/build_questie.lua <QuestieDB checkout>                      # bundled sources (Data/Questie.lua)
 ```
 
 CI runs all of these. `api-watch` checks the newest Forever client daily
 and opens an issue if something Quartermaster uses changes.
+
+## Credits
+
+- **[Questie](https://github.com/Questie/Questie) and
+  [QuestieDB](https://github.com/Questie/QuestieDB)** by the Questie team
+  and contributors: where gear comes from, and where that is on the map
+  (`Data/Questie.lua`, generated from QuestieDB's WoW Forever tables:
+  quests, vendors, creature and container drops, NPC and object spawns,
+  and dungeon entrances). Used under the GNU GPL v3, as the Questie team
+  allows. Thank you.
+- **[AtlasLoot Classic](https://github.com/Hoizame/AtlasLootClassic)**, when
+  it's installed, for crafting, reputation and PvP rewards (read in game,
+  not bundled).
+
+## License
+
+Quartermaster is free software under the GNU General Public License v3
+(see [LICENSE](LICENSE)), so the bundled QuestieDB data can be shared under
+the same terms.

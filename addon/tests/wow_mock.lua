@@ -109,6 +109,8 @@ function Methods:GetTexture() return self.texture end
 function Methods:SetAtlas(a) self.atlas = a end
 function Methods:SetDesaturated(v) self.desaturated = v end
 function Methods:SetSize(w, h) self.width, self.height = w, h end
+function Methods:SetScale(s) self.scale = s end
+function Methods:GetScale() return self.scale or 1 end
 function Methods:SetWidth(w) self.width = w end
 function Methods:SetHeight(h) self.height = h end
 function Methods:GetWidth() return self.width or 0 end

@@ -14,6 +14,7 @@ local DEFAULTS = {
         includeTalents = true, -- Stats tab: character sheet values (talents, race, buffs) or item stats only
         toast = true,      -- toast when you get a planned item
         slotClick = true,  -- right-click a character page slot to plan it
+        scale = 110,       -- window size, in percent
     },
     chars = {},            -- ["Name-Realm"] = character record, see newChar
     accountBank = {},      -- [itemID] = count, shared by all characters

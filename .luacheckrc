@@ -6,7 +6,9 @@ files["addon/Quartermaster"] = {
     globals = {
         "Quartermaster",
         "QuartermasterDB",
+        "QuartermasterEntrances",
         "QuartermasterItems",
+        "QuartermasterQuestie",
         "QuartermasterSources",
         "Quartermaster_OnCompartmentClick",
         "Quartermaster_OnCompartmentEnter",
@@ -101,6 +103,7 @@ files["addon/Quartermaster"] = {
         "GetTitleText",
         "hooksecurefunc",
         "InCombatLockdown",
+        "MinimalSliderWithSteppersMixin",
         "InputUtil",
         "IsModifierKeyDown",
         "issecretvalue",

@@ -21,6 +21,7 @@ local function showHelp()
     print("  /qm plans - your plans; /qm plan <name or number> - switch plan")
     print("  /qm stats - what your plan changes")
     print("  /qm options - settings; /qm talents on|off - include talents, race and buffs in stats")
+    print("  /qm scale <percent> - window size (70-150)")
     print("  /qm add <item link or ID> [slot] - plan it for that slot")
     print("  /qm alternative <item link or ID> [slot] - add it as an alternative")
     print("  /qm remove <item link or ID>")
@@ -120,8 +121,8 @@ commands.where = function(arg)
     if not itemID then QM:Print("usage: /qm where <item link or ID>") return end
     local lines = QM.Sources:Get(itemID)
     if #lines == 0 then
-        QM:Print("%s: source unknown. Sources come from AtlasLoot (if installed), the Adventure Guide, and "
-            .. "vendors, quests and loot you have seen. Use /qm note to add your own.", QM:ItemText(itemID))
+        QM:Print("%s: source unknown. Sources come from QuestieDB's WoW Forever data, vendors, quests and "
+            .. "loot you have seen, and AtlasLoot if installed. Use /qm note to add your own.", QM:ItemText(itemID))
         return
     end
     QM:Print("%s:", QM:ItemText(itemID))
@@ -148,7 +149,15 @@ commands.map = function(arg)
 end
 
 commands.sources = function()
-    QM:Print(QM.AtlasLoot:Status())
+    local covered, placed = 0, 0
+    for _, list in pairs(_G.QuartermasterQuestie or {}) do
+        covered = covered + 1
+        for _, e in ipairs(list) do
+            if e.map then placed = placed + 1 break end
+        end
+    end
+    QM:Print("QuestieDB (bundled): sources for %d items, %d with a place on the map", covered, placed)
+    print("  " .. QM.AtlasLoot:Status())
     print("  " .. QM.Journal:WalkStatus())
     local n, items = 0, 0
     for _, list in pairs(QM.db.found) do n, items = n + #list, items + 1 end
@@ -217,6 +226,18 @@ commands.mapinfo = function(arg)
         local parent = info(id) and info(id).parentMapID
         if parent then describe("  its parent", parent) end
     end
+end
+
+commands.scale = function(arg)
+    local n = tonumber(arg and arg:match("(%d+)"))
+    if not n then
+        QM:Print("window size: %d%% (/qm scale <%d-%d>)", QM.db.settings.scale or 110, QM.Options.MIN_SCALE,
+            QM.Options.MAX_SCALE)
+        return
+    end
+    n = math.max(QM.Options.MIN_SCALE, math.min(QM.Options.MAX_SCALE, math.floor(n / 5 + 0.5) * 5))
+    QM.Options:Set("scale", n)
+    QM:Print("window size: %d%%", n)
 end
 
 commands.note = function(arg)

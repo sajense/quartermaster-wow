@@ -79,8 +79,14 @@ local function boot(savedDB, setup)
     _G.SLASH_QUARTERMASTER1, _G.SLASH_QUARTERMASTER2 = nil, nil
     local ns = {}
     for _, file in ipairs(tocFiles()) do
-        local chunk = assert(loadfile(ADDON_DIR .. file))
-        chunk("Quartermaster", ns)
+        -- The bundled QuestieDB data is big and its item IDs are real ones,
+        -- which the test items would clash with: tested on its own below.
+        if file:find("Questie.lua", 1, true) then
+            _G.QuartermasterQuestie, _G.QuartermasterEntrances = {}, {}
+        else
+            local chunk = assert(loadfile(ADDON_DIR .. file))
+            chunk("Quartermaster", ns)
+        end
     end
     _G.QuartermasterItems = INDEX
     ns.Index.MAX_ID = 1000               -- the test items' IDs are all below this
@@ -1820,6 +1826,7 @@ tests["map: dungeon entrances and places seen in game; the game's own map pin"] 
         _G.C_SuperTrack = { SetSuperTrackedUserWaypoint = function(v) tracked = v end }
         _G.OpenWorldMap = function(m) opened = m end
     end)
+    _G.QuartermasterQuestie, _G.QuartermasterEntrances = {}, {}     -- the game's data only here
     QM.db.drops[140] = { { instance = "Deadmines", boss = "Edwin VanCleef" } }
     local place = QM.Map:For(140)
     assert(place[1] == 1415 and place[2] == 0.42 and place[4] == "Deadmines (entrance)", "matched without 'The'")
@@ -1877,6 +1884,7 @@ tests["map: entrance not marked on the game's maps: the instance's zone from the
         _G.EJ_GetInstanceInfo = function() return "Deadmines", nil, nil, nil, nil, nil, 291, nil, nil, 36 end
         _G.OpenWorldMap = function(m) opened = m end
     end)
+    _G.QuartermasterQuestie, _G.QuartermasterEntrances = {}, {}     -- the game's data only here
     QM.db.drops[140] = { { instance = "The Deadmines", boss = "Edwin VanCleef" } }
     local place = QM.Map:For(140)
     assert(place and place[1] == 52 and place.zoneOnly == "Westfall", "the zone the guide puts it in")
@@ -1901,6 +1909,7 @@ tests["map: no guide: zone from AtlasLoot's instance map, entrance from the zone
         }
         _G.C_EncounterJournal = { GetDungeonEntrancesForMap = function() return {} end }
     end)
+    _G.QuartermasterQuestie, _G.QuartermasterEntrances = {}, {}     -- the game's data only here
     -- Classic Era's map ID from AtlasLoot names another place here: not used;
     -- the game's own dungeon map of that name is.
     local getInfo = _G.C_Map.GetMapInfo
@@ -1934,6 +1943,73 @@ tests["map: no guide: zone from AtlasLoot's instance map, entrance from the zone
     place = QM.Map:For(140)
     assert(place.zoneOnly == "Westfall", "no link: the zone")
     _G.C_Map, _G.C_EncounterJournal = nil, nil
+end
+
+tests["window size: a setting, 110% by default, /qm scale"] = function()
+    local QM = boot()
+    slash("")
+    assert(win().scale == 1.1, tostring(win().scale))
+    slash("scale 130")
+    assert(win().scale == 1.3 and QM.db.settings.scale == 130)
+    slash("scale 500")
+    assert(QM.db.settings.scale == 150, "kept within 70-150%")
+end
+
+tests["questie: the bundled data file loads, Cruel Barb drops in The Deadmines"] = function()
+    local file = assert(loadfile(ADDON_DIR .. "Data/Questie.lua"))
+    file()
+    local barb = _G.QuartermasterQuestie[5191][1]
+    assert(barb[1] == "drop" and barb[2] == "Edwin VanCleef" and barb[3] == "The Deadmines" and barb.entrance == 1)
+    assert(_G.QuartermasterEntrances["The Deadmines"][1][1] == barb.map[1])
+    _G.QuartermasterQuestie, _G.QuartermasterEntrances = nil, nil
+end
+
+tests["questie: sources and places from QuestieDB's Forever data, your side only"] = function()
+    local pin
+    local QM = boot(nil, function()
+        _G.C_Map = { CanSetUserWaypointOnMap = function() return true end, SetUserWaypoint = function(p) pin = p end,
+            GetMapInfo = function(id) return ({ [1453] = { name = "Stormwind City" },
+                [1436] = { name = "Westfall" }, [1420] = { name = "Tirisfal Glades" } })[id] end }
+        _G.UiMapPoint = { CreateFromCoordinates = function(m, x, y) return { m, x, y } end }
+    end)
+    _G.QuartermasterQuestie = {
+        [150] = { { "vendor", "Archibald Kava", nil, nil, map = { 1420, 0.324, 0.657 }, faction = "H" },
+                  { "vendor", "Smith Argus", nil, nil, map = { 1453, 0.5, 0.5 }, faction = "A" } },
+        [151] = { { "drop", "Edwin VanCleef", "The Deadmines", nil, map = { 1436, 0.425, 0.717 }, entrance = 1 } },
+        [153] = { { "quest", "The Defias Brotherhood", "Gryan Stoutmantle", nil, map = { 1436, 0.56, 0.47 },
+                    level = 22, faction = "A" },
+                  { "quest", "Horde Only", "Somebody", nil, map = { 1420, 0.1, 0.1 }, faction = "H" } },
+        [154] = { { "drop", "World drop" } },
+        [156] = { { "object", "Battered Chest", nil, nil, map = { 1436, 0.3, 0.3 } } },
+    }
+    _G.QuartermasterEntrances = { ["The Deadmines"] = { { 1436, 42.5, 71.7 } } }
+    -- What it says: the zone from the map, the quest's level, your side only.
+    local function texts(id)
+        local out = {}
+        for _, l in ipairs(QM.Sources:Get(id)) do out[#out + 1] = l.text end
+        return table.concat(out, "\n")
+    end
+    assert(texts(150) == "Vendor: Smith Argus, Stormwind City", texts(150))
+    assert(texts(153) == "Quest: The Defias Brotherhood (level 22), from Gryan Stoutmantle, Westfall", texts(153))
+    assert(texts(154) == "World drop")
+    assert(texts(156) == "Container: Battered Chest, Westfall")
+    assert(texts(151) == "Drop: Edwin VanCleef, The Deadmines")
+    -- On the map.
+    local place = QM.Map:For(150)
+    assert(place[1] == 1453 and place[2] == 0.5 and place[4] == "Vendor: Smith Argus, Stormwind City")
+    place = QM.Map:For(151)
+    assert(place[1] == 1436 and place[2] == 0.425, "inside a dungeon: its entrance")
+    assert(place[4] == "Drop: Edwin VanCleef, The Deadmines (dungeon entrance)")
+    assert(QM.Map:For(154) == nil, "a world drop has no single place")
+    -- A drop known only by its dungeon's name (the Adventure Guide or AtlasLoot): the entrance by name.
+    QM.db.drops[152] = { { instance = "Deadmines", boss = "Rhahk'Zor" } }
+    place = QM.Map:For(152)
+    assert(place[1] == 1436 and place[4] == "Deadmines (entrance)", "matched without 'The'")
+    QM.Map:Show(place)
+    assert(pin[1] == 1436)
+    -- Farm groups by the zone or dungeon.
+    assert(QM.Farm:Place(153) == "Westfall" and QM.Farm:Place(154) == "World drops")
+    _G.C_Map, _G.UiMapPoint = nil, nil
 end
 
 -- Can this character use it? ----------------------------------------------------

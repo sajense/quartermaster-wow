@@ -221,7 +221,7 @@ function W:ItemTooltip(owner, itemID, hint, slotID)
     if own:find("|H", 1, true) then tip:SetHyperlink(own) else tip:SetItemByID(itemID) end
     local usable, why = QM.Usable:Check(self.key, itemID)
     if not usable then tip:AddLine(QM:ShortName(self.key) .. " cannot use this item: " .. why, 1, 0.25, 0.25, true) end
-    for _, l in ipairs(QM.Sources:Get(itemID)) do
+    for _, l in ipairs(QM.Sources:Get(itemID, self.key)) do
         tip:AddLine(l.text, 0.6, 0.8, 1, true)
     end
     for _, c in ipairs(QM.Compare:ForChar(self.key, own)) do
@@ -1013,6 +1013,7 @@ function W:Build()
     local f = CreateFrame("Frame", "QuartermasterFrame", UIParent, "ButtonFrameTemplate")
     self.frame = f
     f:SetSize(WIDTH, HEIGHT)
+    f:SetScale((QM.db.settings.scale or 110) / 100)
     local p = QM.db.window.point
     f:SetPoint(p[1], p[2], p[3], p[4], p[5])
     f:SetFrameStrata("MEDIUM")    -- like the game's own panels: the world map opens above it
@@ -1143,6 +1144,11 @@ function W:EnchantItems()
         end
     end
     return items
+end
+
+-- The window's size from the settings (percent).
+function W:ApplyScale()
+    if self.frame then self.frame:SetScale((QM.db.settings.scale or 110) / 100) end
 end
 
 -- Close the search (gear or enchants) and show the slot.
@@ -1319,13 +1325,13 @@ function W:SlotInfo()
             .. (summary ~= "" and (" (" .. summary .. ")") or "")
             .. (ok and "" or (" |cffff2020(can't be applied: " .. why .. ")|r"))
     end
-    local sources = QM.Sources:Get(bis)
+    local sources = QM.Sources:Get(bis, self.key)
     if #sources > 0 then
         lines[#lines + 1] = GOLD .. "Where to get it|r"
         for _, l in ipairs(sources) do lines[#lines + 1] = l.text end
     else
-        lines[#lines + 1] = GOLD .. "Source unknown.|r Sources come from AtlasLoot (if installed), the "
-            .. "Adventure Guide, and vendors, quests and loot you have seen. Use /qm note to add your own."
+        lines[#lines + 1] = GOLD .. "Source unknown.|r Sources come from QuestieDB's WoW Forever data, "
+            .. "vendors, quests and loot you have seen, and AtlasLoot if installed. Use /qm note to add your own."
     end
     local _, _, _, link = self:ItemInfo(bis)
     for _, c in ipairs(QM.Compare:ForChar(self.key, link or ("item:" .. bis))) do
@@ -1425,7 +1431,7 @@ end
 function W:FarmItems()
     local items = {}
     for _, g in ipairs(QM.Farm:Groups(self.key)) do
-        local place = g.items[1] and QM.Map:For(g.items[1].itemID)
+        local place = g.items[1] and QM.Map:For(g.items[1].itemID, self.key)
         items[#items + 1] = { header = g.title,
             sub = (#g.items == 1 and "1 item" or (#g.items .. " items")) .. (place and " · Click: show on map" or ""),
             onClick = place and function() W:ShowPlace(place) end or nil }
@@ -1756,8 +1762,8 @@ function W:Refresh()
     f.slotOnly:SetShown(slotTab)
     f.noteLabel:SetShown(slotTab and not searching)
     local planned = slotTab and not searching and QM.Wishlist:Get(self.key, self.slotID)[1]
-    f.mapButton.place = planned and QM.Map:For(planned) or nil
-    f.mapButton:SetShown(planned and #QM.Sources:Entries(planned) > 0 or false)
+    f.mapButton.place = planned and QM.Map:For(planned, self.key) or nil
+    f.mapButton:SetShown(planned and #QM.Sources:Entries(planned, self.key) > 0 or false)
     f.mapButton:SetEnabled(f.mapButton.place ~= nil)
     -- "Use equipped" when something is equipped there that isn't planned.
     local c = QM.db.chars[self.key]
