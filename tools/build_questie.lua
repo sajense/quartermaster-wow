@@ -1,6 +1,6 @@
 #!/usr/bin/env texlua
 --[[
-Build addon/Quartermaster/Data/Places.lua: where gear comes from, on the map.
+Build addon/Quartermaster/Data/Questie.lua: where gear comes from, on the map.
 
 Input: a checkout of QuestieDB (https://github.com/Questie/QuestieDB), its
 WoW Forever data:
@@ -10,18 +10,17 @@ QuestieDB's Forever data is checked against the Forever client (1.60.1);
 the Questie team allows copying it under the GPLv3 (see QuestieDB's
 LICENSE.md), which is why Quartermaster is GPLv3.
 
-Output, per gear item (weapons and armor): up to three places
-  { kind, uiMapID, x, y, label, faction }
-  kind: "drop", "object", "vendor", "quest"; x, y in percent;
-  faction: "A", "H" or nil (both); entrance places end with ", 1".
-and the dungeon and raid entrances by name, for drops known from elsewhere.
+Output, per gear item (weapons and armor): its sources in Sources.lua's
+entry shape (quests with level and faction, vendors, creature and object
+drops, world drops), each with its place on the map where known; and the
+dungeon and raid entrances by name, for drops known from elsewhere.
 
 Usage:
-  texlua tools/build_places.lua <QuestieDB dir> [out file]
+  texlua tools/build_questie.lua <QuestieDB dir> [out file]
 ]]
 
-local root = arg[1] or error("usage: build_places.lua <QuestieDB dir> [out]")
-local out = arg[2] or "addon/Quartermaster/Data/Places.lua"
+local root = arg[1] or error("usage: build_questie.lua <QuestieDB dir> [out]")
+local out = arg[2] or "addon/Quartermaster/Data/Questie.lua"
 
 -- ---------------------------------------------------------------------------
 -- Load QuestieDB's files with just enough of Questie around them
@@ -122,61 +121,116 @@ local function factionOf(npc)
     return nil
 end
 
+-- A quest's faction from the races that may take it (the classic races;
+-- 0 or both sides: nil), else its giver's.
+local ALLIANCE_RACES, HORDE_RACES = 1 + 4 + 8 + 64, 2 + 16 + 32 + 128
+local function band(a, b)
+    local r, bit = 0, 1
+    while a > 0 and b > 0 do
+        if a % 2 == 1 and b % 2 == 1 then r = r + bit end
+        a, b, bit = math.floor(a / 2), math.floor(b / 2), bit * 2
+    end
+    return r
+end
+local function questFaction(q, giver)
+    local races = q[QK.requiredRaces] or 0
+    local a, h = band(races, ALLIANCE_RACES) > 0, band(races, HORDE_RACES) > 0
+    if a and not h then return "A" end
+    if h and not a then return "H" end
+    return factionOf(giver)
+end
+
+-- The dungeon a spawn list is in (its name), if it's inside one.
+local function dungeonName(spawns)
+    if type(spawns) ~= "table" then return nil end
+    for areaID in pairs(spawns) do
+        local d = dungeonOf[areaID]
+        if d then return d[1] end
+    end
+end
+
 local GEAR = { [2] = true, [4] = true }      -- item classes: weapon, armor
-local MAX_PLACES = 3
+local LIMIT = { quest = 3, vendor = 3, drop = 4, object = 2 }
 local WORLD_DROP = 6                          -- more droppers than this: a world drop, no single place
 
-local function quote(s) return string.format("%q", s):gsub("\\\n", "\\n") end
+local function quote(s) return (string.format("%q", s):gsub("\\\n", "\\n")) end
+local function q(v) return v == nil and "nil" or quote(v) end
 
-local rows, count = {}, 0
+local rows, count, placed = {}, 0, 0
 local ids = {}
 for id in pairs(items) do ids[#ids + 1] = id end
 table.sort(ids)
 for _, itemID in ipairs(ids) do
     local it = items[itemID]
     if GEAR[it[IK.class]] then
-        local places, seen = {}, {}
-        local function add(kind, point, label, faction)
-            if not point or #places >= MAX_PLACES then return end
-            local key = point[1] .. ":" .. point[2] .. ":" .. point[3]
+        local entries, n, seen, hasPlace = {}, {}, {}, false
+        -- { kind, a, b, c } plus map = { uiMap, x, y } (0-1), and extras.
+        local function add(kind, a, b, c, point, extra)
+            n[kind] = (n[kind] or 0) + 1
+            if n[kind] > LIMIT[kind] then return end
+            local key = kind .. "|" .. tostring(a) .. "|" .. tostring(b)
             if seen[key] then return end
             seen[key] = true
-            places[#places + 1] = string.format("{%q,%d,%s,%s,%s,%s%s}", kind, point[1], point[2], point[3],
-                quote(label), faction and string.format("%q", faction) or "nil", point[4] and ",1" or "")
+            local parts = { q(kind), q(a), q(b), q(c) }
+            if point then
+                parts[#parts + 1] = string.format("map={%d,%.3f,%.3f}", point[1], point[2] / 100, point[3] / 100)
+                if point[4] then parts[#parts + 1] = "entrance=1" end
+                hasPlace = true
+            end
+            for k, v in pairs(extra or {}) do
+                parts[#parts + 1] = k .. "=" .. (type(v) == "number" and tostring(v) or quote(v))
+            end
+            entries[#entries + 1] = "{" .. table.concat(parts, ",") .. "}"
         end
         for _, qid in ipairs(it[IK.questRewards] or {}) do
-            local q = quests[qid]
-            local starts = q and q[QK.startedBy]
-            for _, nid in ipairs(starts and starts[1] or {}) do
-                local n = npcs[nid]
-                if n then add("quest", pointOf(n[NK.spawns]), q[QK.name] .. " (" .. n[NK.name] .. ")", factionOf(n)) end
-            end
-            for _, oid in ipairs(starts and starts[2] or {}) do
-                local o = objects[oid]
-                if o then add("quest", pointOf(o[OK.spawns]), q[QK.name] .. " (" .. o[OK.name] .. ")") end
+            local qd = quests[qid]
+            if qd then
+                local starts = qd[QK.startedBy]
+                local giver, giverName, point
+                for _, nid in ipairs(starts and starts[1] or {}) do
+                    if npcs[nid] then
+                        giver, giverName, point = npcs[nid], npcs[nid][NK.name], pointOf(npcs[nid][NK.spawns])
+                        break
+                    end
+                end
+                if not giverName then
+                    for _, oid in ipairs(starts and starts[2] or {}) do
+                        if objects[oid] then
+                            giverName, point = objects[oid][OK.name], pointOf(objects[oid][OK.spawns])
+                            break
+                        end
+                    end
+                end
+                local level = qd[QK.questLevel]
+                add("quest", qd[QK.name], giverName, nil, point,
+                    { level = (type(level) == "number" and level > 0) and level or nil,
+                      faction = questFaction(qd, giver) })
             end
         end
         for _, nid in ipairs(it[IK.vendors] or {}) do
-            local n = npcs[nid]
-            if n then add("vendor", pointOf(n[NK.spawns]), n[NK.name], factionOf(n)) end
+            local v = npcs[nid]
+            if v then add("vendor", v[NK.name], nil, nil, pointOf(v[NK.spawns]), { faction = factionOf(v) }) end
         end
         local drops = it[IK.npcDrops] or {}
-        if #drops <= WORLD_DROP then
+        if #drops > WORLD_DROP then
+            add("drop", "World drop", nil, nil, nil)
+        else
             for _, nid in ipairs(drops) do
-                local n = npcs[nid]
-                if n then add("drop", pointOf(n[NK.spawns]), n[NK.name]) end
+                local m = npcs[nid]
+                if m then add("drop", m[NK.name], dungeonName(m[NK.spawns]), nil, pointOf(m[NK.spawns])) end
             end
         end
         local odrops = it[IK.objectDrops] or {}
-        if #odrops <= WORLD_DROP then
-            for _, oid in ipairs(odrops) do
-                local o = objects[oid]
-                if o then add("object", pointOf(o[OK.spawns]), o[OK.name]) end
+        for i, oid in ipairs(odrops) do
+            local o = objects[oid]
+            if o and i <= LIMIT.object then
+                add("object", o[OK.name], dungeonName(o[OK.spawns]), nil, pointOf(o[OK.spawns]))
             end
         end
-        if #places > 0 then
-            rows[#rows + 1] = string.format("[%d]={%s},", itemID, table.concat(places, ","))
+        if #entries > 0 then
+            rows[#rows + 1] = string.format("[%d]={%s},", itemID, table.concat(entries, ","))
             count = count + 1
+            if hasPlace then placed = placed + 1 end
         end
     end
 end
@@ -214,19 +268,23 @@ end
 
 local f = assert(io.open(out, "w"))
 f:write([[
--- Quartermaster: where gear comes from, on the map. GENERATED by
--- tools/build_places.lua - do not edit by hand.
+-- Quartermaster: where gear comes from. GENERATED by tools/build_questie.lua
+-- - do not edit by hand.
 --
 -- Data from QuestieDB (https://github.com/Questie/QuestieDB), its WoW
 -- Forever tables, by the Questie team and contributors; used under the
 -- GNU GPL v3 (see LICENSE). Thank you, Questie.
 --
--- QuartermasterPlaces[itemID] = { { kind, uiMapID, x, y, label, faction[, entrance] }, ... }
---   x, y in percent; faction "A", "H" or nil; entrance 1: a dungeon's entrance.
--- QuartermasterEntrances[instance name] = { { uiMapID, x, y }, ... }
+-- QuartermasterQuestie[itemID] = { entry, ... }, entries as in Sources.lua:
+--   { "quest", quest, giver, nil, map=, level=, faction= }   { "vendor", npc, nil, nil, map=, faction= }
+--   { "drop", creature or "World drop", dungeon, nil, map=, entrance= }   { "object", container, dungeon, nil, map= }
+--   map = { uiMapID, x, y } (0-1); entrance=1: the dungeon's entrance; faction "A" or "H" (nil: both).
+--   The zone is filled in from the map in game.
+-- QuartermasterEntrances[instance name] = { { uiMapID, x, y }, ... } (x, y in percent)
 
-QuartermasterPlaces = {
+QuartermasterQuestie = {
 ]])
 f:write(table.concat(rows, "\n"), "\n}\n\nQuartermasterEntrances = {\n", table.concat(names, "\n"), "\n}\n")
 f:close()
-print(string.format("%d items with places, %d dungeons and raids -> %s", count, #names, out))
+print(string.format("%d items with sources (%d with a place), %d dungeons and raids -> %s",
+    count, placed, #names, out))

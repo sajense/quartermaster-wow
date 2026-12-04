@@ -8,7 +8,7 @@ files["addon/Quartermaster"] = {
         "QuartermasterDB",
         "QuartermasterEntrances",
         "QuartermasterItems",
-        "QuartermasterPlaces",
+        "QuartermasterQuestie",
         "QuartermasterSources",
         "Quartermaster_OnCompartmentClick",
         "Quartermaster_OnCompartmentEnter",

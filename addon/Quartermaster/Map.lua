@@ -246,34 +246,19 @@ end
 
 -- The first source of an item that has a place on the map:
 -- { mapID, x, y, title } or nil.
--- Where an item comes from in the bundled data (Data/Places.lua, from
--- QuestieDB's Forever tables): your faction's place first.
-local KIND = { drop = "Drop", object = "Found in", vendor = "Vendor", quest = "Quest" }
-function Map:Bundled(itemID)
-    local list = _G.QuartermasterPlaces and _G.QuartermasterPlaces[itemID]
-    if not list then return nil end
-    local mine = UnitFactionGroup and UnitFactionGroup("player")
-    mine = mine == "Horde" and "H" or mine == "Alliance" and "A" or nil
-    local pick
-    for _, p in ipairs(list) do
-        if p[6] == nil or p[6] == mine then pick = p break end
-    end
-    pick = pick or list[1]
-    local title = (KIND[pick[1]] or "Source") .. ": " .. pick[5] .. (pick[7] and " (dungeon entrance)" or "")
-    return { pick[2], pick[3] / 100, pick[4] / 100, title }
-end
-
--- The first place on the map for an item: where you saw its source in game,
--- then the bundled places, then a dungeon drop's entrance or zone.
-function Map:For(itemID)
-    local entries = QM.Sources:Entries(itemID)
+-- The first place on the map for an item, for a character (its side's
+-- quest givers and vendors): a source with a place (where you saw it in
+-- game first, then QuestieDB's Forever data), else a dungeon drop's
+-- entrance by name, else its zone.
+function Map:For(itemID, key)
+    local entries = QM.Sources:Entries(itemID, key)
     for _, e in ipairs(entries) do
         if e.map then
-            return { e.map[1], e.map[2], e.map[3], QM.Sources:Text(e) }
+            local title = QM.Sources:Text(e) or "?"
+            if e.entrance then title = title .. " (dungeon entrance)" end
+            return { e.map[1], e.map[2], e.map[3], title }
         end
     end
-    local bundled = self:Bundled(itemID)
-    if bundled then return bundled end
     for _, e in ipairs(entries) do
         if e[1] == "drop" and e[3] then
             local place = self:DropPlace(e[3], e[4], e[5])

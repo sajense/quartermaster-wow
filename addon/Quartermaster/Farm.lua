@@ -1,9 +1,9 @@
 -- Quartermaster: what is left to farm, grouped by where it comes from.
 --
--- Every BiS of the active plan you don't own yet, under its source: the
--- dungeon or raid it drops in (from the Adventure Guide), the quest,
--- vendor or profession (bundled table), your own note, or "Source not
--- known yet". Places with the most items come first, so a run that clears
+-- Every planned item of the active plan you don't own yet, under its
+-- source: the dungeon, raid or zone it comes from (QuestieDB's Forever
+-- data, what you saw in game, AtlasLoot), world drops, the profession,
+-- your own note, or "Unknown source". Places with the most items come first, so a run that clears
 -- several slots shows at the top. Items waiting on an alt are listed
 -- under "On your other characters" instead.
 
@@ -14,10 +14,12 @@ local UNKNOWN = "Unknown source"
 local ON_ALTS = "On your other characters"
 
 -- Where an item comes from, as a group title and a detail line.
-function Farm:Place(itemID)
-    local e = QM.Sources:Entries(itemID)[1]
+function Farm:Place(itemID, key)
+    local e = QM.Sources:Entries(itemID, key)[1]
     if e then
+        if e[1] == "drop" and e[2] == "World drop" then return "World drops", nil end
         if e[1] == "drop" then return e[3] or e[2] or UNKNOWN, e[3] and e[2] or nil end
+        if e[1] == "object" then return e[3] or e[2] or UNKNOWN, "Container: " .. (e[2] or "?") end
         if e[1] == "quest" then return e[4] or "Quests", "Quest: " .. (e[2] or "?") end
         if e[1] == "vendor" then return e[4] or "Vendors", "Vendor: " .. (e[2] or "?") end
         if e[1] == "crafted" then return e[2] or "Crafting", "Crafted" end
@@ -46,7 +48,7 @@ function Farm:Groups(key)
             put(ON_ALTS, { itemID = row.pick, slotID = row.slotID,
                 detail = QM.Wishlist:StatusText(row.status, row.from) })
         elseif row.pick and row.status == "missing" then
-            local title, detail = self:Place(row.pick)
+            local title, detail = self:Place(row.pick, key)
             put(title, { itemID = row.pick, slotID = row.slotID, detail = detail })
         end
     end

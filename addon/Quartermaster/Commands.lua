@@ -120,8 +120,8 @@ commands.where = function(arg)
     if not itemID then QM:Print("usage: /qm where <item link or ID>") return end
     local lines = QM.Sources:Get(itemID)
     if #lines == 0 then
-        QM:Print("%s: source unknown. Sources come from AtlasLoot (if installed), the Adventure Guide, and "
-            .. "vendors, quests and loot you have seen. Use /qm note to add your own.", QM:ItemText(itemID))
+        QM:Print("%s: source unknown. Sources come from QuestieDB's WoW Forever data, vendors, quests and "
+            .. "loot you have seen, and AtlasLoot if installed. Use /qm note to add your own.", QM:ItemText(itemID))
         return
     end
     QM:Print("%s:", QM:ItemText(itemID))
@@ -155,9 +155,14 @@ commands.sources = function()
     print(string.format("  seen in game: %d sources for %d items (vendors, quest rewards, loot)", n, items))
     local part, count = QM.Index:Progress()
     print(string.format("  item names: %d known, %d%% looked through", count, math.floor(part * 100)))
-    local places = 0
-    for _ in pairs(_G.QuartermasterPlaces or {}) do places = places + 1 end
-    print(string.format("  places on the map (QuestieDB, bundled): %d items", places))
+    local items, placed = 0, 0
+    for _, list in pairs(_G.QuartermasterQuestie or {}) do
+        items = items + 1
+        for _, e in ipairs(list) do
+            if e.map then placed = placed + 1 break end
+        end
+    end
+    print(string.format("  QuestieDB (bundled): sources for %d items, %d with a place on the map", items, placed))
     local guide = 0
     for _ in pairs(QM.Map:JournalIDs()) do guide = guide + 1 end
     print(string.format("  map: %d dungeon and raid entrances marked on the game's maps; %d instances in the "
