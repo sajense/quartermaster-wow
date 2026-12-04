@@ -181,17 +181,36 @@ for _, itemID in ipairs(ids) do
     end
 end
 
--- Entrances by dungeon name (every entrance of it).
-local names = {}
-for _, d in pairs(dungeons) do
-    local list = {}
+-- Entrances by dungeon name (every entrance of it; wings that share a
+-- name share their entrances, each once).
+local byName, order = {}, {}
+local areaIDs = {}
+for areaID in pairs(dungeons) do areaIDs[#areaIDs + 1] = areaID end
+table.sort(areaIDs)
+for _, areaID in ipairs(areaIDs) do
+    local d = dungeons[areaID]
     for _, e in ipairs(d[4] or {}) do
         local m = mapFor(e[1])
-        if m then list[#list + 1] = string.format("{%d,%s,%s}", m, round(e[2]), round(e[3])) end
+        if m then
+            local point = string.format("{%d,%s,%s}", m, round(e[2]), round(e[3]))
+            local entry = byName[d[1]]
+            if not entry then
+                entry = { seen = {}, list = {} }
+                byName[d[1]] = entry
+                order[#order + 1] = d[1]
+            end
+            if not entry.seen[point] then
+                entry.seen[point] = true
+                entry.list[#entry.list + 1] = point
+            end
+        end
     end
-    if #list > 0 then names[#names + 1] = string.format("[%s]={%s},", quote(d[1]), table.concat(list, ",")) end
 end
-table.sort(names)
+table.sort(order)
+local names = {}
+for _, name in ipairs(order) do
+    names[#names + 1] = string.format("[%s]={%s},", quote(name), table.concat(byName[name].list, ","))
+end
 
 local f = assert(io.open(out, "w"))
 f:write([[
